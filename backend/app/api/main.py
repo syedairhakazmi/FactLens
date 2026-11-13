@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from app.claims.detector import extract_claims
 from app.coreference.resolver import resolve
 from app.decomposition import decompose
-from app.retrieval.searcher import retrieve, RetrievedPassage
+from app.retrieval.searcher import retrieve, retrieve_translated, get_stored_translation, RetrievedPassage
 from app.verification.verifier import verify_claim
 from app.translation.translator import is_urdu, translate_ur_to_en, translate_en_to_ur, get_urdu_verdict, get_urdu_reason
 
@@ -140,6 +140,26 @@ def health_check ():
         "milestone": "Mid-1 Evaluation",
     }
 
+def _is_passage_evidence (passage, evidence_text):
+    # the verifier returns the passage text itself, cut to 347 chars plus "..." when long
+    if evidence_text == passage.text:
+        return True
+    if evidence_text.endswith ("...") and passage.text.startswith (evidence_text [:-3]):
+        return True
+    return False
+
+def _urdu_evidence (passage, evidence_text):
+    # urdu version of the evidence shown to the user, reusing urdu text we already have
+    if passage is None:
+        return None
+    if _is_passage_evidence (passage, evidence_text):
+        urdu_text = passage.original_text
+        if len (urdu_text) == 0:
+            urdu_text = get_stored_translation (passage.passage_id, "ur")
+        if urdu_text is not None and len (urdu_text) > 0:
+            return urdu_text
+    return translate_en_to_ur (evidence_text)
+
 @app.post ("/api/analyze", response_model = FullPipelineResponse)
 def analyze_pipeline (payload: AnalyzeRequest):
     raw_text = payload.text.strip ()
@@ -224,7 +244,10 @@ def analyze_pipeline (payload: AnalyzeRequest):
                     urdu_passages = retrieve (raw_text, top_k = 1, lang = "ur")
                     if len (urdu_passages) > 0 and urdu_passages [0].combined_score > 0.05:
                         candidate_passage = urdu_passages [0]
-                        passage_en = translate_ur_to_en (candidate_passage.text)
+                        # use the offline translation when there is one, translate at runtime as last resort
+                        passage_en = get_stored_translation (candidate_passage.passage_id, "en")
+                        if passage_en is None:
+                            passage_en = translate_ur_to_en (candidate_passage.text)
                         passage_for_verify = RetrievedPassage (
                             text = passage_en,
                             source = candidate_passage.source,
@@ -245,10 +268,20 @@ def analyze_pipeline (payload: AnalyzeRequest):
                     if len (found_passages) > 0:
                         top_passage = found_passages [0]
                         verification_result = verify_claim (atomic_claim, top_passage)
-                        if input_is_urdu and verification_result.evidence_text is not None:
-                            evidence_ur_val = translate_en_to_ur (verification_result.evidence_text)
                     else:
                         verification_result = verify_claim (atomic_claim, None)
+
+                    # native corpus was inconclusive: try urdu passages translated to english offline
+                    if verification_result.verdict == "Not Enough Evidence":
+                        translated_passages = retrieve_translated (atomic_claim, top_k = 1)
+                        if len (translated_passages) > 0:
+                            translated_result = verify_claim (atomic_claim, translated_passages [0])
+                            if translated_result.verdict != "Not Enough Evidence":
+                                top_passage = translated_passages [0]
+                                verification_result = translated_result
+
+                    if input_is_urdu and verification_result.evidence_text is not None:
+                        evidence_ur_val = _urdu_evidence (top_passage, verification_result.evidence_text)
 
                 claim_display_text = atomic_claim
                 resolved_value = None

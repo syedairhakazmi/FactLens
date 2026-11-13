@@ -27,6 +27,8 @@ class RetrievedPassage:
     combined_score: float
     passage_id: str = ""
     title: str = ""
+    # untranslated text when the passage comes from a pre-translated corpus
+    original_text: str = ""
 
 def _tokenize (text):
     # make text lowercase
@@ -110,6 +112,7 @@ class CorpusIndex:
         self.passage_sources = []
         self.passage_ids = []
         self.passage_titles = []
+        self.passage_originals = []
         self.tokenized_passages = []
         self.bm25_engine = None
         self.passage_vectors = None
@@ -124,6 +127,7 @@ class CorpusIndex:
         self.passage_sources = []
         self.passage_ids = []
         self.passage_titles = []
+        self.passage_originals = []
         self.tokenized_passages = []
 
         for item in passages:
@@ -133,16 +137,19 @@ class CorpusIndex:
                 passage_source = item.get ("source", "Local corpus")
                 passage_id = item.get ("id", "")
                 passage_title = item.get ("title", "")
+                passage_original = item.get ("original_text", "")
             else:
                 passage_text = item [0]
                 passage_source = item [1]
                 passage_id = ""
                 passage_title = ""
+                passage_original = ""
 
             self.passage_texts.append (passage_text)
             self.passage_sources.append (passage_source)
             self.passage_ids.append (passage_id)
             self.passage_titles.append (passage_title)
+            self.passage_originals.append (passage_original)
             self.tokenized_passages.append (self.tokenize_fn (passage_text))
 
         # build bm25 index
@@ -231,6 +238,7 @@ class CorpusIndex:
                     combined_score = float (final_scores [best_index]),
                     passage_id = self.passage_ids [best_index],
                     title = self.passage_titles [best_index],
+                    original_text = self.passage_originals [best_index],
                 )
             )
 
@@ -246,6 +254,13 @@ _URDU_SAMPLE_DATASET_FILE = os.path.join (os.path.dirname (__file__), "..", ".."
 _URDU_FULL_DATASET_FILE = os.path.join (os.path.dirname (__file__), "..", "..", "data", "corpus_urdu.jsonl")
 _URDU_CACHE_FILE = os.path.join (os.path.dirname (__file__), "..", "..", "data", "corpus_urdu_embeddings.npy")
 _GLOBAL_URDU_INDEX = None
+
+# corpora pre-translated offline by scripts/build_translated_corpus.py
+_URDU_EN_DATASET_FILE = os.path.join (os.path.dirname (__file__), "..", "..", "data", "corpus_urdu_en.jsonl")
+_URDU_EN_CACHE_FILE = os.path.join (os.path.dirname (__file__), "..", "..", "data", "corpus_urdu_en_embeddings.npy")
+_EN_UR_DATASET_FILE = os.path.join (os.path.dirname (__file__), "..", "..", "data", "corpus_en_ur.jsonl")
+_GLOBAL_TRANSLATED_INDEX = None
+_STORED_TRANSLATIONS = None
 
 def get_global_index ():
     # use full local corpus if its cache exists or if explicitly requested, otherwise use default dataset corpus
@@ -310,6 +325,54 @@ def retrieve (query, corpus = None, top_k = 3, lang = None):
     # default english retrieval
     dataset_index = get_global_index ()
     return dataset_index.search (query, top_k = top_k)
+
+def get_translated_index ():
+    # english index over urdu passages translated offline, None if the file has not been built
+    global _GLOBAL_TRANSLATED_INDEX
+    if _GLOBAL_TRANSLATED_INDEX is None:
+        dataset_path = os.path.abspath (_URDU_EN_DATASET_FILE)
+        if not os.path.exists (dataset_path):
+            return None
+        loaded_passages = load_dataset_from_file (dataset_path)
+        if len (loaded_passages) == 0:
+            return None
+        _GLOBAL_TRANSLATED_INDEX = CorpusIndex (
+            loaded_passages,
+            cache_file_path = os.path.abspath (_URDU_EN_CACHE_FILE),
+            is_urdu_corpus = False,
+        )
+    return _GLOBAL_TRANSLATED_INDEX
+
+def retrieve_translated (query, top_k = 3):
+    # search the pre-translated corpus with an english query
+    translated_index = get_translated_index ()
+    if translated_index is None:
+        return []
+    return translated_index.search (query, top_k = top_k)
+
+def _load_stored_translations ():
+    # map passage id -> translated text for both directions
+    lookup = {"en": {}, "ur": {}}
+    file_paths = {"en": _URDU_EN_DATASET_FILE, "ur": _EN_UR_DATASET_FILE}
+    for target_lang, file_path in file_paths.items ():
+        absolute_path = os.path.abspath (file_path)
+        if not os.path.exists (absolute_path):
+            continue
+        for record in load_dataset_from_file (absolute_path):
+            passage_id = record.get ("id", "")
+            translated_text = record.get ("text", "")
+            if len (passage_id) > 0 and len (translated_text) > 0:
+                lookup [target_lang] [passage_id] = translated_text
+    return lookup
+
+def get_stored_translation (passage_id, target_lang):
+    # pre-translated text of a corpus passage ("en" or "ur"), None when it was not translated offline
+    global _STORED_TRANSLATIONS
+    if passage_id is None or len (passage_id) == 0:
+        return None
+    if _STORED_TRANSLATIONS is None:
+        _STORED_TRANSLATIONS = _load_stored_translations ()
+    return _STORED_TRANSLATIONS.get (target_lang, {}).get (passage_id)
 
 def load_scifact_corpus (corpus_file_path):
     # load scifact corpus (actual scientific abstracts as evidence passages)

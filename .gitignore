@@ -9,6 +9,8 @@ __pycache__/
 *.jsonl
 !backend/data/corpus.jsonl
 !backend/data/corpus_urdu_sample.jsonl
+!backend/data/corpus_urdu_en.jsonl
+!backend/data/corpus_en_ur.jsonl
 *.npy
 *.arrow
 datasets_cache/

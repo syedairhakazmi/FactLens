@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from app.coreference.resolver import resolve, CoreferenceResult
 from app.claims.detector import extract_claims, ClassifiedSentence
 from app.decomposition import decompose
-from app.retrieval.searcher import retrieve, RetrievedPassage
+from app.retrieval.searcher import retrieve, retrieve_translated, RetrievedPassage
 from app.verification.verifier import verify_claim, VerificationResult
 
 logger = logging.getLogger ("factlens")
@@ -137,6 +137,16 @@ def run_pipeline (text, corpus = None, top_k = 1):
 
                 # 5. verification
                 verification_result = verify_claim (sub_claim, top_passage)
+
+                # native corpus was inconclusive: try urdu passages translated to english offline
+                if corpus is None and verification_result.verdict == "Not Enough Evidence":
+                    translated_passages = retrieve_translated (sub_claim, top_k = top_k)
+                    if len (translated_passages) > 0:
+                        translated_result = verify_claim (sub_claim, translated_passages [0])
+                        if translated_result.verdict != "Not Enough Evidence":
+                            top_passage = translated_passages [0]
+                            verification_result = translated_result
+
                 claim_cache [sub_claim] = (top_passage, verification_result)
 
             result.claims.append (
