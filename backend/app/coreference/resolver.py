@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from functools import lru_cache
+from app.concurrency import MODEL_LOCK
 import spacy
 
 try:
@@ -166,7 +167,8 @@ def resolve (text):
     if model is None:
         return CoreferenceResult (original_text = text, resolved_text = text, clusters = [])
 
-    prediction = model.predict (texts = [text]) [0]
+    with MODEL_LOCK:
+        prediction = model.predict (texts = [text]) [0]
     clusters = prediction.get_clusters (as_strings = True)
     char_clusters = prediction.get_clusters (as_strings = False)
 

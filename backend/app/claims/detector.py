@@ -1,4 +1,5 @@
 import string
+from app.concurrency import MODEL_LOCK
 import logging
 from dataclasses import dataclass
 from functools import lru_cache
@@ -291,7 +292,8 @@ def classify_many (sentences):
                 if item not in unique_prepared:
                     unique_prepared.append (item)
 
-            unique_scores = model (unique_prepared)
+            with MODEL_LOCK:
+                unique_scores = model (unique_prepared)
             score_cache = {}
             u_index = 0
             for item in unique_prepared:

@@ -8,3 +8,6 @@ uvicorn
 pydantic
 numpy
 httpx
+# IndicTrans2 urdu -> english pre/post-processing (app/translation/indictrans_processor.py)
+sacremoses
+indic-nlp-library-itt

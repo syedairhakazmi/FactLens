@@ -1,4 +1,5 @@
 import os
+from app.concurrency import MODEL_LOCK
 import json
 import string
 from dataclasses import dataclass
@@ -173,7 +174,8 @@ class CorpusIndex:
                     self.passage_vectors = None
 
             if self.passage_vectors is None:
-                self.passage_vectors = embedding_model.encode (self.passage_texts)
+                with MODEL_LOCK:
+                    self.passage_vectors = embedding_model.encode (self.passage_texts)
                 if self.cache_file_path is not None:
                     try:
                         cache_folder = os.path.dirname (self.cache_file_path)
@@ -205,7 +207,8 @@ class CorpusIndex:
         if embedding_model is not None and self.passage_vectors is not None:
             # bge models need a special prefix on queries for best results
             query_with_prefix = _BGE_QUERY_PREFIX + query
-            query_vector = embedding_model.encode ([query_with_prefix]) [0]
+            with MODEL_LOCK:
+                query_vector = embedding_model.encode ([query_with_prefix]) [0]
 
             similarity_scores = []
             for passage_vector in self.passage_vectors:
@@ -301,6 +304,21 @@ def get_urdu_index ():
         )
     return _GLOBAL_URDU_INDEX
 
+# extra hits asked from the urdu index so that dropping fabricated articles still leaves `top_k` real ones
+_FAKE_SEARCH_MARGIN = 20
+
+def is_fake_passage (passage):
+    # the urdu news datasets label fabricated articles "(Fake)" / "(FAKE)" in the title, and their ids and sources can carry the
+    # word too (the same rule scripts/build_translated_corpus.py uses to keep them out of the translated corpus)
+    labels = " ".join ([str (passage.title or ""), str (passage.source or ""), str (passage.passage_id or "")])
+    return "fake" in labels.lower ()
+
+def without_fake_passages (passages):
+    # the passages that are not labelled fake. FACTLENS_URDU_INCLUDE_FAKE=1 keeps them (the corpus as it was before)
+    if os.environ.get ("FACTLENS_URDU_INCLUDE_FAKE", "0") == "1":
+        return list (passages)
+    return [passage for passage in passages if not is_fake_passage (passage)]
+
 def retrieve (query, corpus = None, top_k = 3, lang = None):
     # retrieve most relevant passages for a query (supports English and Urdu natively)
     try:
@@ -318,7 +336,9 @@ def retrieve (query, corpus = None, top_k = 3, lang = None):
     if query_is_urdu:
         urdu_index = get_urdu_index ()
         if urdu_index is not None:
-            urdu_results = urdu_index.search (query, top_k = top_k)
+            # fabricated articles ("(Fake)" in the title) are not evidence: ask for a few more hits and drop them
+            urdu_results = urdu_index.search (query, top_k = top_k + _FAKE_SEARCH_MARGIN)
+            urdu_results = without_fake_passages (urdu_results) [:top_k]
             if len (urdu_results) > 0 and urdu_results [0].combined_score > 0.02:
                 return urdu_results
 

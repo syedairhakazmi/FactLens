@@ -4,7 +4,7 @@ import {
   CheckCircle2, XCircle, HelpCircle, ArrowLeft, Loader2,
   FileText, AlertTriangle, Globe2, Database, ArrowUpRight, Sparkles,
   ArrowRight, Settings2, Link2, RefreshCw, MessageSquare, Copy, Check,
-  Command
+  Command, Mic, MicOff, Upload, Volume2, Square, Radio
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -596,13 +596,266 @@ function Toast({ message, onDone }) {
 // ---------------------------------------------------------------------------
 
 const CATEGORY_COLOR = { factcheck: C.info, hatespeech: C.brand };
-const MAX_CHARS = 600;
+const MAX_CHARS = 3000;
 
 function InputScreen({ text, setText, onAnalyze, shakeKey }) {
   const [mouse, setMouse] = useState(null);
   const heroRef = useRef(null);
+  const fileInputRef = useRef(null);
   const pct = Math.min(100, (text.length / MAX_CHARS) * 100);
   const nearLimit = text.length > MAX_CHARS * 0.85;
+
+  // Live Audio Speech Recognition State
+  const [isRecording, setIsRecording] = useState(false);
+  const [audioLang, setAudioLang] = useState("auto"); // "auto", "en-US", "ur-PK"
+  const [audioStatus, setAudioStatus] = useState("");
+  const [uploadedAudioName, setUploadedAudioName] = useState(null);
+  const recognitionRef = useRef(null);
+
+  // Robust Dual Microphone Engine:
+  // - English: Native Web Speech API for zero-latency dictation
+  // - Urdu: Direct MediaRecorder audio streaming to local Whisper model (never auto-stops after 1s!)
+  const isRecordingRef = useRef(false);
+  const baseTextRef = useRef("");
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+
+  useEffect(() => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = audioLang === "ur-PK" ? "ur-PK" : "en-US";
+
+    recognition.onstart = () => {
+      isRecordingRef.current = true;
+      setIsRecording(true);
+      setAudioStatus(
+        audioLang === "ur-PK"
+          ? "مائیک فعال ہے... بولنا جاری رکھیں (بولنا ختم کر کے Stop دبائیں)"
+          : "Listening... Speak clearly into microphone"
+      );
+    };
+
+    recognition.onresult = (event) => {
+      let finalTranscript = "";
+      let interimTranscript = "";
+
+      for (let i = 0; i < event.results.length; ++i) {
+        const item = event.results[i];
+        if (item.isFinal) {
+          finalTranscript += item[0].transcript;
+        } else {
+          interimTranscript += item[0].transcript;
+        }
+      }
+
+      const combined = (baseTextRef.current + " " + finalTranscript + " " + interimTranscript)
+        .replace(/\s+/g, " ")
+        .trim();
+
+      setText(combined.slice(0, MAX_CHARS));
+    };
+
+    recognition.onerror = (event) => {
+      console.warn("Speech recognition notice:", event.error);
+      if (event.error === "language-not-supported" || event.error === "service-not-allowed") {
+        setAudioStatus("Browser speech engine note: Recording via local audio stream.");
+      } else if (event.error === "not-allowed") {
+        setAudioStatus("Microphone access denied. Please click the camera/mic icon in the browser URL bar to allow.");
+      }
+    };
+
+    recognition.onend = () => {
+      // If user did not explicitly stop recording, keep it alive
+      if (isRecordingRef.current) {
+        try {
+          recognition.start();
+          return;
+        } catch (_) {}
+      }
+      isRecordingRef.current = false;
+      setIsRecording(false);
+      setAudioStatus("");
+    };
+
+    recognitionRef.current = recognition;
+
+    return () => {
+      try { recognition.stop(); } catch (_) {}
+    };
+  }, [audioLang, setText]);
+
+  // Start MediaRecorder for continuous audio capture (especially for Urdu)
+  const startMediaRecorder = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          audioChunksRef.current.push(e.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/wav" });
+        if (audioBlob.size < 1000) return; // Empty recording
+
+        setAudioStatus("Transcribing Urdu recording via Faster-Whisper...");
+        const reader = new FileReader();
+        reader.onloadend = async () => {
+          try {
+            const base64Audio = String(reader.result).split(",")[1];
+            const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+            const resp = await fetch(`${API_BASE}/api/transcribe`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                filename: "live_mic_urdu.wav",
+                language: "ur",
+                audio_base64: base64Audio,
+              }),
+            });
+            if (resp.ok) {
+              const data = await resp.json();
+              if (data.transcription) {
+                setText((prev) => {
+                  const prefix = prev.trim() ? prev.trim() + " " : "";
+                  return (prefix + data.transcription).slice(0, MAX_CHARS);
+                });
+                setAudioStatus("Urdu speech transcribed successfully!");
+              }
+            }
+          } catch (e) {
+            console.error("Whisper live mic transcribe error:", e);
+          }
+        };
+        reader.readAsDataURL(audioBlob);
+      };
+
+      recorder.start();
+      mediaRecorderRef.current = recorder;
+      isRecordingRef.current = true;
+      setIsRecording(true);
+      setAudioStatus("مائیک فعال ہے... براہ کرم بولیں (مکمل ہونے پر Stop دبائیں)");
+    } catch (err) {
+      console.error("Microphone access failed:", err);
+      setAudioStatus("Microphone access failed: Please allow microphone permission in your browser.");
+    }
+  };
+
+  const stopMediaRecorder = () => {
+    isRecordingRef.current = false;
+    setIsRecording(false);
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const toggleRecording = () => {
+    if (audioLang === "ur-PK") {
+      // Use MediaRecorder for Urdu to avoid browser dropping out after 1 second!
+      if (isRecording) {
+        stopMediaRecorder();
+      } else {
+        baseTextRef.current = text.trim();
+        startMediaRecorder();
+      }
+      return;
+    }
+
+    // English mode uses Web Speech API
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert("Live voice recording is supported on Google Chrome, Microsoft Edge, and Safari.");
+      return;
+    }
+
+    if (isRecording) {
+      isRecordingRef.current = false;
+      if (recognitionRef.current) {
+        try { recognitionRef.current.stop(); } catch (_) {}
+      }
+      setIsRecording(false);
+      setAudioStatus("");
+    } else {
+      baseTextRef.current = text.trim();
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.lang = "en-US";
+          recognitionRef.current.start();
+          isRecordingRef.current = true;
+          setIsRecording(true);
+        } catch (err) {
+          try {
+            recognitionRef.current.abort();
+            setTimeout(() => {
+              if (recognitionRef.current) {
+                recognitionRef.current.lang = "en-US";
+                recognitionRef.current.start();
+                isRecordingRef.current = true;
+                setIsRecording(true);
+              }
+            }, 100);
+          } catch (e) {
+            console.error("Mic start failed:", e);
+          }
+        }
+      }
+    }
+  };
+
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadedAudioName(file.name);
+    setAudioStatus(`Uploading & transcribing "${file.name}" using Faster-Whisper...`);
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const base64Audio = reader.result ? String(reader.result).split(",")[1] : null;
+        const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+        const resp = await fetch(`${API_BASE}/api/transcribe`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: file.name,
+            language: audioLang === "ur-PK" ? "ur" : "auto",
+            audio_base64: base64Audio,
+          }),
+        });
+
+        if (!resp.ok) {
+          const errData = await resp.json().catch(() => ({}));
+          throw new Error(errData.detail || `Server returned ${resp.status}`);
+        }
+
+        const data = await resp.json();
+        if (data.transcription && data.transcription.trim()) {
+          setText(data.transcription.trim());
+          setAudioStatus(`Transcribed via ${data.source} (${data.detected_language.toUpperCase()}, conf: ${data.confidence}): "${file.name}"`);
+        } else {
+          setAudioStatus("Whisper detected silence or unintelligible speech in this audio clip.");
+        }
+      } catch (err) {
+        console.error("Whisper transcription error:", err);
+        setAudioStatus("Transcription error: " + (err.message || "Failed to transcribe audio."));
+      }
+    };
+    reader.onerror = () => {
+      setAudioStatus("Error reading audio file from disk.");
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleMove = useCallback((e) => {
     const rect = heroRef.current?.getBoundingClientRect();
@@ -656,11 +909,78 @@ function InputScreen({ text, setText, onAnalyze, shakeKey }) {
           className={`fl-input-card mt-10 rounded-2xl overflow-hidden fl-fade-up ${shakeKey ? "fl-shake" : ""}`}
           style={{ backgroundColor: C.paperRaised, border: `2px solid ${C.ink}`, boxShadow: `5px 5px 0 ${C.line}`, animationDelay: "0.2s" }}
         >
+          {/* Audio Input Header / Mode Selector */}
+          <div className="flex items-center justify-between px-5 py-2.5 bg-slate-50 border-b" style={{ borderColor: C.line }}>
+            <div className="flex items-center gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 font-mono">
+                <Volume2 className="w-3.5 h-3.5 text-teal-700" />
+                Audio Input: Live / Upload
+              </span>
+              {isRecording && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 animate-pulse">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
+                  RECORDING
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={audioLang}
+                onChange={(e) => setAudioLang(e.target.value)}
+                className="text-xs bg-white border border-slate-300 rounded px-2 py-1 font-sans text-slate-700 focus:outline-none"
+              >
+                <option value="en-US">English (US)</option>
+                <option value="ur-PK">Urdu / اردو (PK)</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={toggleRecording}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all shadow-xs ${
+                  isRecording
+                    ? "bg-rose-600 text-white animate-pulse"
+                    : "bg-white border border-slate-300 text-slate-800 hover:bg-slate-100"
+                }`}
+                title={isRecording ? "Stop live recording" : "Start live voice dictation"}
+              >
+                {isRecording ? <Square className="w-3 h-3 fill-current" /> : <Mic className="w-3.5 h-3.5 text-teal-700" />}
+                {isRecording ? "Stop Mic" : "Live Mic"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-800 hover:bg-slate-100 transition-all shadow-xs"
+                title="Upload audio clip (.mp3, .wav, .m4a)"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-600" />
+                Upload Audio
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="audio/*"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+            </div>
+          </div>
+
+          {audioStatus && (
+            <div className="px-5 py-1.5 bg-teal-50 text-teal-800 text-xs flex items-center justify-between border-b border-teal-200">
+              <span className="truncate">{audioStatus}</span>
+              {uploadedAudioName && (
+                <span className="font-mono text-[10px] text-teal-600">{uploadedAudioName}</span>
+              )}
+            </div>
+          )}
+
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
             onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") onAnalyze(text); }}
-            placeholder="Paste a sentence or short paragraph to check…"
+            placeholder="Paste text or speak using Live Mic / Upload Audio above…"
             rows={5}
             className="w-full resize-none px-5 py-4 bg-transparent focus:outline-none text-base leading-relaxed"
             style={{ color: C.ink, fontFamily: BODY }}
@@ -889,6 +1209,24 @@ function SubClaimCard({ claim, index }) {
                 <span>{claim.source || "Unified Benchmark Corpus"}</span>
               </div>
               {claim.searchTrail && <SearchTrail steps={claim.searchTrail} />}
+              {claim.verdict === "Not Enough Evidence" && claim.relatedEvidence && claim.relatedEvidence.length > 0 && (
+                <div className="mt-3 p-3 rounded-lg" style={{ backgroundColor: C.paperSoft, border: `1px dashed ${C.line}` }}>
+                  <p className="text-xs font-bold uppercase tracking-wider mb-1" style={{ color: C.info, fontFamily: MONO }}>
+                    {isUrdu ? "متعلقہ معلومات" : "Related information"}
+                  </p>
+                  <p className="text-xs italic mb-2" style={{ color: C.inkFaint, fontFamily: BODY }}>
+                    {isUrdu ? "یہ معلومات دعوے کا فیصلہ نہیں کرتیں۔" : "About the same subject, but does not settle the claim."}
+                  </p>
+                  <ul className="flex flex-col gap-2">
+                    {claim.relatedEvidence.map((item, i) => (
+                      <li key={i} className="text-sm leading-relaxed" style={{ color: C.inkSoft, fontFamily: BODY }}>
+                        {item.text}
+                        <span className="ml-1.5 text-xs font-mono" style={{ color: C.info }}>({item.source})</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -1084,8 +1422,12 @@ function FactCheckReport({ data, originalText, onCopied }) {
         </Disclosure>
       )}
 
-      <Disclosure icon={FileText} title="Claim breakdown" subtitle={`Rule-based baseline decomposition - ${data.subClaims.length} sub-claim${data.subClaims.length > 1 ? "s" : ""}`} defaultOpen>
-        <p className="text-xs mb-3" style={{ color: C.inkFaint, fontFamily: BODY }}>FactLens decomposes complex sentences into atomic, independently verifiable claims using spaCy dependency parse rules (Iteration 1 baseline).</p>
+      <Disclosure icon={FileText} title="Claim breakdown" subtitle={`${data.decompositionMethod === "llm" ? "Model-based claim extraction" : "Rule-based baseline decomposition"} - ${data.subClaims.length} sub-claim${data.subClaims.length > 1 ? "s" : ""}`} defaultOpen>
+        <p className="text-xs mb-3" style={{ color: C.inkFaint, fontFamily: BODY }}>
+          {data.decompositionMethod === "llm"
+            ? "FactLens extracts each factual claim as a standalone sentence with a language model (Qwen2.5-3B-Instruct): reported claims without who said them, references resolved, questions left out."
+            : "FactLens decomposes complex sentences into atomic, independently verifiable claims using spaCy dependency parse rules (Iteration 1 baseline)."}
+        </p>
         <div className="flex flex-col gap-3">
           {data.subClaims.map((c, i) => <SubClaimCard key={i} claim={c} index={i} />)}
         </div>
@@ -1263,6 +1605,7 @@ export default function App() {
           allOpinion: json.fact_check.all_opinion,
           usedRetry: json.fact_check.used_retry,
           usedWikipediaFallback: json.fact_check.used_wikipedia_fallback,
+          decompositionMethod: json.fact_check.decomposition_method || "rules",
           corefResolutions: json.fact_check.coref_resolutions.map((r) => ({
             from: r.from_mention,
             to: r.to_mention,
@@ -1281,11 +1624,22 @@ export default function App() {
             confidence: c.confidence || 50,
             evidence: (isUrdu && c.evidence_ur) ? c.evidence_ur : (c.evidence || "No evidence found in local corpus."),
             evidenceEn: c.evidence,
+            // urdu evidence the backend did not translate in time; fetched from /api/translate after the verdict
+            evidenceUrPending: !!(isUrdu && c.evidence_ur_pending && c.evidence),
             source: c.source || "Local Evidence Corpus",
-            searchTrail: c.bm25_score != null ? [
-              { label: `BM25 keyword score: ${c.bm25_score}`, state: "done" },
-              { label: `Semantic embedding score: ${c.embedding_score}`, state: "done" },
-              { label: `Retrieved evidence verdict: ${c.verdict_ur || c.verdict}`, state: c.verdict === "Supported" ? "done" : "warn" },
+            // not enough evidence: wikipedia sentences about the same subject that do not settle the claim
+            relatedEvidence: c.related_evidence || [],
+            searchTrail: (c.bm25_score != null || c.wikipedia_checked) ? [
+              ...(c.bm25_score != null ? [
+                { label: `BM25 keyword score: ${c.bm25_score}`, state: "done" },
+                { label: `Semantic embedding score: ${c.embedding_score}`, state: "done" },
+                { label: `Retrieved evidence verdict: ${c.verdict_ur || c.verdict}`, state: c.verdict === "Supported" ? "done" : "warn" },
+              ] : []),
+              ...(c.wikipedia_checked ? [
+                (c.source || "").includes("Wikipedia")
+                  ? { label: `Wikipedia lookup: ${c.verdict_ur || c.verdict} (${c.source})`, state: "info" }
+                  : { label: `Wikipedia lookup: checked, no clear evidence - ${c.wikipedia_note}`, state: "info" },
+              ] : []),
             ] : undefined,
           })),
         },
@@ -1301,12 +1655,32 @@ export default function App() {
     }
   };
 
+  // urdu evidence is translated after the verdict arrives (it takes about a second per passage), in one batched request
+  const translateEvidenceToUrdu = async (texts) => {
+    try {
+      const res = await fetch(`${API_BASE}/api/translate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texts, source_lang: "en", target_lang: "ur" }),
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return Array.isArray(json.translations) && json.translations.length === texts.length ? json.translations : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const analysisRunRef = useRef(0);
+
   const runAnalysis = async (inputText, exampleId) => {
     const clean = inputText.trim();
     if (!clean) { setShake((s) => s + 1); return; }
     setAnalyzedText(clean);
     setScreen("loading");
     setStageIndex(0);
+    analysisRunRef.current += 1;
+    const runId = analysisRunRef.current;
 
     // Call real backend first; fall back to offline simulation if backend is unreachable
     const realData = await fetchRealAnalysis(clean);
@@ -1315,12 +1689,35 @@ export default function App() {
     setPendingWikipedia(!!data.factCheck.usedWikipediaFallback);
     setPendingCorefCount(data.factCheck.corefResolutions.length);
 
+    // start the urdu evidence translation now, while the stage animation plays; English evidence is shown until it lands
+    let latest = data;
+    const pendingIndexes = data.factCheck.subClaims
+      .map((c, index) => (c.evidenceUrPending ? index : -1))
+      .filter((index) => index >= 0);
+    if (pendingIndexes.length > 0) {
+      translateEvidenceToUrdu(pendingIndexes.map((index) => data.factCheck.subClaims[index].evidenceEn)).then((translations) => {
+        if (!translations || analysisRunRef.current !== runId) return;
+        const withUrdu = (d) => ({
+          ...d,
+          factCheck: {
+            ...d.factCheck,
+            subClaims: d.factCheck.subClaims.map((c, index) => {
+              const position = pendingIndexes.indexOf(index);
+              return position >= 0 ? { ...c, evidence: translations[position], evidenceUrPending: false } : c;
+            }),
+          },
+        });
+        latest = withUrdu(latest);
+        setResults((previous) => (previous && previous.runId === runId ? withUrdu(previous) : previous));
+      });
+    }
+
     let i = 0;
     const advance = () => {
       i += 1;
       setStageIndex(i);
       if (i >= STAGES.length) {
-        setResults(data);
+        setResults({ ...latest, runId });
         setScreen("results");
         return;
       }

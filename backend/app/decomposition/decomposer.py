@@ -267,8 +267,47 @@ def _clause_claims (root, drop):
         result.append (item [1])
     return result
 
+_FINITE_TAGS = {"VBZ", "VBP", "VBD", "MD"}
+
+def _independent_clause_split (sent):
+    # (left text, right text) when "and/but/while..." starts a second clause with its own noun subject and verb.
+    # works on word order and not on the dependency tree: the small spaCy model attaches that "and" to the nearest
+    # noun ("element and helium"), so the tree-based splitter below misses "X is A and Y is B"
+    tokens = list (sent)
+    for index, token in enumerate (tokens):
+        if token.lower_ not in _SPLIT_CONJ or index < 2 or index > len (tokens) - 3:
+            continue
+        left = tokens [:index]
+        right = tokens [index + 1:]
+        if not any (t.tag_ in _FINITE_TAGS for t in left):
+            continue
+        # "X said that A and B": the second clause may sit inside the subordinate clause, so leave it whole
+        if any (t.dep_ == "mark" for t in left):
+            continue
+        verb_position = None
+        for position, t in enumerate (right):
+            if t.tag_ in _FINITE_TAGS or t.pos_ in ("VERB", "AUX"):
+                verb_position = position
+                break
+        if verb_position is None or verb_position == 0:
+            continue
+        subject_part = right [:verb_position]
+        has_noun_subject = any (t.pos_ in ("NOUN", "PROPN", "PRON") for t in subject_part)
+        has_verb_inside = any (t.pos_ in ("VERB", "AUX") for t in subject_part)
+        if has_noun_subject and not has_verb_inside:
+            return _text (left), _text (right)
+    return None
+
 def _decompose_sentence (sent):
     # decompose a single sentence
+    split = _independent_clause_split (sent)
+    if split is not None:
+        claims = []
+        for part in split:
+            for part_sent in _get_nlp () (part).sents:
+                claims.extend (_decompose_sentence (part_sent))
+        return claims
+
     embedded = _embedded_spans (sent)
     drop = _embedded_drop (embedded)
 

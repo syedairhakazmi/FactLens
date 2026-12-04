@@ -1,0 +1,11 @@
+import pytest
+
+@pytest.fixture (autouse = True)
+def claim_model_off_by_default (monkeypatch):
+    # unit tests use the rule-based decomposer: loading the 3b claim model would make them slow and gpu-dependent.
+    # tests of the model path fake it explicitly
+    monkeypatch.setenv ("FACTLENS_CLAIM_LLM", "0")
+    # never call a hosted claim model from tests, even when the developer's shell has a key
+    monkeypatch.delenv ("OPENROUTER_API_KEY", raising = False)
+    monkeypatch.delenv ("GROQ_API_KEY", raising = False)
+    monkeypatch.delenv ("FACTLENS_CLAIM_LLM_BACKEND", raising = False)

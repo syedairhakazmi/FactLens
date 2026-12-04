@@ -83,3 +83,31 @@ def test_verify_none_passage_returns_not_enough_evidence ():
     result = verify_claim ("Any random claim", None)
     assert result.verdict == "Not Enough Evidence"
     assert result.confidence == 40
+
+
+def test_long_passage_that_never_mentions_the_subject_cannot_support_a_claim ():
+    # the nli model can "entail" a long abstract it only shares topic words with; the claim's subject must appear
+    claim = "Monomers are antibodies."
+    passage = RetrievedPassage (
+        text = (
+            "Antigen-presenting dendritic cells are known to arise from bone marrow. "
+            "The methodology for inducing dendritic cell growth was described for mouse blood. "
+            "The latter are readily identified on the basis of their distinct cell shape and ultrastructure. "
+            "Antibodies against the cell surface markers were used to sort the cells."
+        ),
+        source = "SciFact",
+        bm25_score = 7.7,
+        embedding_score = 0.51,
+        combined_score = 0.98,
+    )
+    result = verify_claim (claim, passage)
+    assert result.verdict != "Supported"
+
+
+def test_word_variants_still_count_as_mentions ():
+    from app.verification.grounding import extract_anchors, grounding
+    entities, nouns = extract_anchors ("The vaccine is safe for pregnant women.")
+    mentions_all, _ = grounding (entities, nouns, "No evidence indicates risk to pregnant women from vaccination.", strict = True)
+    assert mentions_all is True
+    mentions_all, _ = grounding (entities, nouns, "Dendritic cells arise from bone marrow.", strict = True)
+    assert mentions_all is False

@@ -28,9 +28,7 @@ import app  # noqa: F401  (sets USE_TF=0 before transformers is imported)
 from app.retrieval.searcher import _tokenize, load_dataset_from_file
 from app.retrieval.urdu_preprocessor import tokenize_urdu
 from app.translation.translator import is_urdu
-
-NLLB_MODEL = "facebook/nllb-200-distilled-600M"
-NLLB_CODES = {"en": "eng_Latn", "ur": "urd_Arab"}
+from app.translation.nllb import NllbTranslator, NLLB_MODEL, split_sentences
 
 DATA_DIR = os.path.join (BACKEND_DIR, "data")
 
@@ -45,17 +43,6 @@ OUTPUT_FILES = {"ur": "corpus_urdu_en.jsonl", "en": "corpus_en_ur.jsonl"}
 CACHE_FILES = {"ur": "corpus_urdu_en_embeddings.npy", "en": "corpus_en_ur_embeddings.npy"}
 
 LANGUAGE_NAMES = {"en": "English", "ur": "Urdu"}
-
-def split_sentences (text):
-    # split on english and urdu sentence enders so each nllb input stays short
-    if text is None:
-        return []
-    parts = re.split (r"(?<=[\.\!\?۔؟])\s+", text.strip ())
-    sentences = []
-    for part in parts:
-        if len (part.strip ()) > 0:
-            sentences.append (part.strip ())
-    return sentences
 
 def detect_language (text):
     # urdu if the text is mostly arabic script, otherwise english
@@ -103,48 +90,6 @@ def select_frequent_passages (passages, lang, top_n):
     for score, index in scored [:top_n]:
         selected.append (passages [index])
     return selected
-
-class NllbTranslator:
-    # offline nllb translator, uses the gpu with half precision when available
-    def __init__ (self, device = None, batch_size = 16):
-        import torch
-        from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
-
-        self.torch = torch
-        if device is None:
-            device = "cuda" if torch.cuda.is_available () else "cpu"
-        self.device = device
-        self.batch_size = batch_size
-        dtype = torch.float16 if device == "cuda" else torch.float32
-        self.tokenizer = AutoTokenizer.from_pretrained (NLLB_MODEL)
-        self.model = AutoModelForSeq2SeqLM.from_pretrained (NLLB_MODEL, dtype = dtype).to (device)
-        self.model.eval ()
-
-    def translate (self, sentences, source_lang, target_lang):
-        if len (sentences) == 0:
-            return []
-        self.tokenizer.src_lang = NLLB_CODES [source_lang]
-        target_token_id = self.tokenizer.convert_tokens_to_ids (NLLB_CODES [target_lang])
-
-        # translate longest first so each batch has similar lengths, then restore order
-        order = sorted (range (len (sentences)), key = lambda i: -len (sentences [i]))
-        results = [""] * len (sentences)
-        for start in range (0, len (order), self.batch_size):
-            batch_indices = order [start:start + self.batch_size]
-            batch_texts = [sentences [i] for i in batch_indices]
-            encoded = self.tokenizer (batch_texts, return_tensors = "pt", padding = True, truncation = True, max_length = 256)
-            encoded = encoded.to (self.device)
-            with self.torch.inference_mode ():
-                generated = self.model.generate (
-                    **encoded,
-                    forced_bos_token_id = target_token_id,
-                    max_new_tokens = 256,
-                    num_beams = 2,
-                )
-            decoded = self.tokenizer.batch_decode (generated, skip_special_tokens = True)
-            for position, text in zip (batch_indices, decoded):
-                results [position] = text.strip ()
-        return results
 
 def load_done_ids (output_path):
     # ids already written, so a restarted run skips them

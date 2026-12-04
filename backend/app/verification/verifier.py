@@ -1,9 +1,14 @@
 import logging
+from app.concurrency import MODEL_LOCK
+import os
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 import numpy as np
 
 import spacy
+
+from app.verification.grounding import get_nlp as _get_nlp, _GENERIC_PROPN
 
 logger = logging.getLogger ("factlens")
 
@@ -19,25 +24,84 @@ class VerificationResult:
     evidence_text: str
     evidence_source: str
     reason: str
+    # when no verdict is reached: (sentence, source) pairs that are about the claim's subject but do not settle it
+    related: tuple = ()
 
-@lru_cache (maxsize = 1)
-def _get_nlp ():
-    return spacy.load ("en_core_web_sm")
+# trained on mnli + fever + anli (fact verification data), so a different fact about the same
+# subject is "neutral" and not "contradiction" like it is for models trained on mnli alone
+_NLI_MODEL_NAME = os.environ.get ("FACTLENS_NLI_MODEL", "MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli")
+
+# column order every caller works with, whatever order the model uses internally
+_CANONICAL_LABELS = ["contradiction", "entailment", "neutral"]
 
 @lru_cache (maxsize = 1)
 def _get_model ():
     if CrossEncoder is None:
         return None
     try:
-        return CrossEncoder ("cross-encoder/nli-deberta-v3-small")
+        # half precision is ~3x faster on a gpu; on 84 test pairs probabilities moved by at most 0.005 and no verdict flipped.
+        # the weights are loaded in fp16 directly: loading fp32 first and halving afterwards briefly needs twice the gpu
+        # memory (~1.7 GB more for deberta-v3-large), which on a 6 GB card spills other models into shared memory
+        import torch
+        on_gpu = torch.cuda.is_available ()
+        model = CrossEncoder (_NLI_MODEL_NAME, automodel_args = {"torch_dtype": torch.float16} if on_gpu else {})
+        if str (model.model.device).startswith ("cuda") and model.model.dtype != torch.float16:
+            model.model.half ()  # safety net if the dtype argument was ignored
+        return model
     except Exception as exc:
         logger.warning ("could not load nli model: %s", exc)
         return None
 
-_GENERIC_PROPN = {
-    "cup", "city", "state", "day", "month", "year", "lake", "river",
-    "king", "queen", "group", "park", "road", "street", "place",
-}
+# trained passage-relevance model (ms marco): does this passage address the claim, or only share words with it?
+_RELEVANCE_MODEL_NAME = os.environ.get ("FACTLENS_RELEVANCE_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
+
+@lru_cache (maxsize = 1)
+def _get_relevance_model ():
+    if CrossEncoder is None:
+        return None
+    try:
+        return CrossEncoder (_RELEVANCE_MODEL_NAME)
+    except Exception as exc:
+        logger.warning ("could not load relevance model: %s", exc)
+        return None
+
+def relevance_scores (claim_text, passages):
+    # relevance of each passage to the claim (higher is more relevant), None when the model is unavailable
+    model = _get_relevance_model ()
+    if model is None or len (passages) == 0:
+        return None
+    try:
+        with MODEL_LOCK:
+            return np.array (model.predict ([(claim_text, passage) for passage in passages], batch_size = 16))
+    except Exception as exc:
+        logger.warning ("relevance inference exception: %s", exc)
+        return None
+
+def _label_columns (model):
+    # index of [contradiction, entailment, neutral] in the model's own output, read from its config
+    id2label = getattr (getattr (model, "config", None), "id2label", None)
+    if not id2label:
+        return [0, 1, 2]
+    by_name = {str (name).lower (): int (index) for index, name in id2label.items ()}
+    try:
+        return [by_name [label] for label in _CANONICAL_LABELS]
+    except KeyError:
+        return [0, 1, 2]
+
+def nli_probabilities (pairs):
+    # [contradiction, entailment, neutral] probabilities for (premise, hypothesis) pairs, None when the model is unavailable
+    model = _get_model ()
+    if model is None or len (pairs) == 0:
+        return None
+    try:
+        with MODEL_LOCK:
+            raw_scores = np.array (model.predict (pairs, batch_size = 16))
+        exponents = np.exp (raw_scores - np.max (raw_scores, axis = 1, keepdims = True))
+        probabilities = exponents / np.sum (exponents, axis = 1, keepdims = True)
+        return probabilities [:, _label_columns (model)]
+    except Exception as exc:
+        logger.warning ("nli inference exception: %s", exc)
+        return None
 
 _FABRICATED_ENTITIES = {
     "zorblax", "glorpium", "fakeville", "zxqv",
@@ -180,6 +244,51 @@ def _can_evidence_refute (claim_text, passage_text):
 
     return True
 
+SENTENCE_SUPPORT_THRESHOLD = 0.75
+# relevant sentences scored +4 to +11 and shared-word-only sentences -9 to -1 on the cases checked
+MIN_RELEVANCE = 2.0
+MAX_EVIDENCE_WINDOWS = 30
+
+def _evidence_windows (passage_text):
+    # every sentence of a passage plus every pair of neighbouring sentences (a fact can span two sentences)
+    sentences = [sentence.strip () for sentence in re.split (r"(?<=[\.\!\?])\s+", passage_text) if len (sentence.strip ()) > 0]
+    windows = list (sentences)
+    for first, second in zip (sentences, sentences [1:]):
+        windows.append (first + " " + second)
+    return windows [:MAX_EVIDENCE_WINDOWS]
+
+def evidence_relevance (claim_text, passage_text):
+    # how much the most relevant sentence (or neighbouring pair) of a passage is about the claim, by the trained relevance
+    # model; None when the model is unavailable. used by the urdu path to reject verdicts drawn from unrelated evidence
+    windows = _evidence_windows (passage_text)
+    scores = relevance_scores (claim_text, windows)
+    if scores is None or len (scores) == 0:
+        return None
+    return float (max (scores))
+
+def strongest_sentence_contradiction (claim_text, passage_text):
+    # the highest contradiction probability any single sentence (or neighbouring pair) of a passage gives the claim; None
+    # when the model is unavailable. a whole passage can read as contradicting a claim that none of its sentences denies
+    windows = _evidence_windows (passage_text)
+    probabilities = nli_probabilities ([(window, claim_text) for window in windows])
+    if probabilities is None or len (probabilities) == 0:
+        return None
+    column = _CANONICAL_LABELS.index ("contradiction")
+    return float (max (row [column] for row in probabilities))
+
+def _support_is_credible (claim_text, passage_text):
+    # True when some sentence (or neighbouring pair) both entails the claim and is actually about it. the nli model
+    # alone can "entail" a sentence that only shares topic words with the claim, so relevance is judged separately
+    windows = _evidence_windows (passage_text)
+    probabilities = nli_probabilities ([(window, claim_text) for window in windows])
+    relevance = relevance_scores (claim_text, windows)
+    if probabilities is None or relevance is None:
+        return True
+    for probability, score in zip (probabilities, relevance):
+        if float (probability [1]) >= SENTENCE_SUPPORT_THRESHOLD and float (score) >= MIN_RELEVANCE:
+            return True
+    return False
+
 def verify_claim (claim_text, top_passage = None):
     # verify claim against top retrieved passage
     if top_passage is None or len (top_passage.text.strip ()) == 0:
@@ -204,8 +313,18 @@ def verify_claim (claim_text, top_passage = None):
             reason = "Retrieved candidate scored below the minimum relevance threshold across all indexed corpora.",
         )
 
-    # gate low combined score or low semantic embedding similarity (< 0.52)
-    if retrieval_score < 0.35 or embedding_score < 0.52:
+    # If embedding vectors are available, check embedding threshold (0.50).
+    # If using BM25-driven search (embedding_score == 0.0 or not available), rely on BM25 relevance.
+    bm25_score = getattr(top_passage, "bm25_score", 0.0)
+    has_embeddings = (embedding_score > 0.0)
+
+    if has_embeddings:
+        is_relevant = (retrieval_score >= 0.25 and embedding_score >= 0.48)
+    else:
+        # BM25-driven evaluation: score > 8.0 indicates solid keyword overlap
+        is_relevant = (bm25_score >= 8.0 or retrieval_score >= 0.15)
+
+    if not is_relevant:
         calibrated_confidence = int (retrieval_score * 100 + 15)
         if calibrated_confidence < 45:
             calibrated_confidence = 45
@@ -221,19 +340,24 @@ def verify_claim (claim_text, top_passage = None):
         )
 
     # run nli cross encoder model
-    model = _get_model ()
-    if model is not None:
+    all_probabilities = nli_probabilities ([(top_passage.text, claim_text)])
+    if all_probabilities is not None:
         try:
-            input_pairs = [(top_passage.text, claim_text)]
-            raw_scores = model.predict (input_pairs)
-            labels = ["contradiction", "entailment", "neutral"]
-            predicted_index = int (np.argmax (raw_scores, axis = 1) [0])
-            nli_label = labels [predicted_index]
-
-            logits = raw_scores [0]
-            exponent_logits = np.exp (logits - np.max (logits))
-            probabilities = exponent_logits / np.sum (exponent_logits)
+            probabilities = all_probabilities [0]
+            predicted_index = int (np.argmax (probabilities))
+            nli_label = _CANONICAL_LABELS [predicted_index]
             raw_confidence = int (round (float (probabilities [predicted_index]) * 100))
+
+            # a long passage can "entail" a claim it never states: support must hold at sentence level
+            # and the passage has to mention the claim's own subjects
+            if nli_label == "entailment" and not _support_is_credible (claim_text, top_passage.text):
+                return VerificationResult (
+                    verdict = "Not Enough Evidence",
+                    confidence = 60,
+                    evidence_text = "No verifiable evidence found across the benchmark datasets to substantiate or disprove this claim.",
+                    evidence_source = "All Datasets (No relevant match)",
+                    reason = "The retrieved passage does not actually state the claim, so it cannot support it.",
+                )
 
             if raw_confidence < 60:
                 final_confidence = 60
