@@ -1,14 +1,12 @@
 from dataclasses import replace
 import os
-# models are loaded from the local cache only (set HF_HUB_OFFLINE=0 to let them download)
-os.environ.setdefault ("HF_HUB_OFFLINE", "1")
 import logging
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 
 from app.concurrency import claim_workers
-from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from typing import List, Optional
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -43,120 +41,6 @@ app.add_middleware (
     allow_methods = ["*"],
     allow_headers = ["*"],
 )
-
-# ---------------------------------------------------------------------------
-# Cross-Device Live Synchronization Hub (Mobile Phone <-> Laptop Sync)
-# ---------------------------------------------------------------------------
-_LIVE_SYNC_STATE: Dict[str, Any] = {
-    "text": "",
-    "audioLang": "en-US",
-    "status": "",
-    "timestamp": 0,
-}
-
-class ConnectionManager:
-    def __init__(self):
-        self.active_connections: List[WebSocket] = []
-
-    async def connect(self, websocket: WebSocket):
-        await websocket.accept()
-        self.active_connections.append(websocket)
-
-    def disconnect(self, websocket: WebSocket):
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
-
-    async def broadcast(self, message: dict, sender: Optional[WebSocket] = None):
-        for connection in list(self.active_connections):
-            if connection != sender:
-                try:
-                    await connection.send_json(message)
-                except Exception:
-                    pass
-
-_ws_manager = ConnectionManager()
-
-@app.websocket("/ws/sync")
-async def websocket_sync_endpoint(websocket: WebSocket):
-    await _ws_manager.connect(websocket)
-    # Send current state upon connecting
-    try:
-        await websocket.send_json({
-            "type": "INIT_STATE",
-            "state": _LIVE_SYNC_STATE,
-            "device_count": len(_ws_manager.active_connections),
-        })
-        # Broadcast updated device count to everyone
-        await _ws_manager.broadcast({
-            "type": "DEVICE_COUNT",
-            "count": len(_ws_manager.active_connections),
-        })
-    except Exception:
-        pass
-
-    try:
-        while True:
-            data = await websocket.receive_json()
-            msg_type = data.get("type")
-            if msg_type == "UPDATE_TEXT":
-                _LIVE_SYNC_STATE["text"] = data.get("text", "")
-                if "audioLang" in data:
-                    _LIVE_SYNC_STATE["audioLang"] = data.get("audioLang")
-                if "status" in data:
-                    _LIVE_SYNC_STATE["status"] = data.get("status")
-                _LIVE_SYNC_STATE["timestamp"] = data.get("timestamp", 0)
-
-                # Broadcast to other devices (e.g. laptop mirror)
-                await _ws_manager.broadcast({
-                    "type": "SYNC_TEXT",
-                    "text": _LIVE_SYNC_STATE["text"],
-                    "audioLang": _LIVE_SYNC_STATE["audioLang"],
-                    "status": _LIVE_SYNC_STATE["status"],
-                }, sender=websocket)
-
-            elif msg_type == "ANALYZE_TRIGGER":
-                await _ws_manager.broadcast({
-                    "type": "ANALYZE_TRIGGER",
-                    "text": data.get("text", _LIVE_SYNC_STATE["text"]),
-                }, sender=websocket)
-
-    except WebSocketDisconnect:
-        _ws_manager.disconnect(websocket)
-        await _ws_manager.broadcast({
-            "type": "DEVICE_COUNT",
-            "count": len(_ws_manager.active_connections),
-        })
-    except Exception:
-        _ws_manager.disconnect(websocket)
-
-class SyncStatePayload(BaseModel):
-    text: Optional[str] = None
-    audioLang: Optional[str] = None
-    status: Optional[str] = None
-
-@app.get("/api/sync/state")
-def get_sync_state():
-    return {
-        "state": _LIVE_SYNC_STATE,
-        "device_count": len(_ws_manager.active_connections),
-    }
-
-@app.post("/api/sync/state")
-async def update_sync_state(payload: SyncStatePayload):
-    if payload.text is not None:
-        _LIVE_SYNC_STATE["text"] = payload.text
-    if payload.audioLang is not None:
-        _LIVE_SYNC_STATE["audioLang"] = payload.audioLang
-    if payload.status is not None:
-        _LIVE_SYNC_STATE["status"] = payload.status
-    
-    await _ws_manager.broadcast({
-        "type": "SYNC_TEXT",
-        "text": _LIVE_SYNC_STATE["text"],
-        "audioLang": _LIVE_SYNC_STATE["audioLang"],
-        "status": _LIVE_SYNC_STATE["status"],
-    })
-    return {"status": "ok", "state": _LIVE_SYNC_STATE}
 
 DEFAULT_EVIDENCE_CORPUS = [
     (

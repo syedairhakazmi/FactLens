@@ -4,7 +4,7 @@ import {
   CheckCircle2, XCircle, HelpCircle, ArrowLeft, Loader2,
   FileText, AlertTriangle, Globe2, Database, ArrowUpRight, Sparkles,
   ArrowRight, Settings2, Link2, RefreshCw, MessageSquare, Copy, Check,
-  Command, Mic, Upload, Volume2, Square, Radio
+  Command, Mic, Upload, Volume2, Square
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -49,16 +49,6 @@ const DISPLAY = '"Syne", "Segoe UI", sans-serif';
 const BODY = '"DM Sans", "Segoe UI", sans-serif';
 const MONO = '"DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
-// Helper to resolve backend API URL dynamically:
-// Works seamlessly on desktop (localhost) and mobile phones on the local LAN (e.g. http://192.168.18.16:8000)
-function getApiBase() {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
-  if (typeof window !== "undefined" && window.location && window.location.hostname) {
-    return `http://${window.location.hostname}:8000`;
-  }
-  return "http://localhost:8000";
-}
-
 // ---------------------------------------------------------------------------
 // GLOBAL STYLE
 // ---------------------------------------------------------------------------
@@ -70,6 +60,10 @@ function GlobalStyle() {
 
       * { -webkit-tap-highlight-color: transparent; }
       ::selection { background-color: ${C.highlight}; color: ${C.ink}; }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+      }
 
       @keyframes flDrift {
         0%   { transform: translate(0px, 0px) rotate(var(--rot, 0deg)); }
@@ -604,113 +598,7 @@ function Toast({ message, onDone }) {
 const CATEGORY_COLOR = { factcheck: C.info, hatespeech: C.brand };
 const MAX_CHARS = 3000;
 
-function BackendStatusBar({ status, onRetry }) {
-  const [copied, setCopied] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const command = "uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --reload";
-
-  const handleCopy = () => {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(command);
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  if (status === "online") {
-    return (
-      <div className="mb-6 p-2.5 sm:p-3 rounded-xl bg-emerald-50/95 border border-emerald-300 text-emerald-900 flex items-center justify-between gap-2 shadow-xs fl-fade-up">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-          <span className="text-xs font-semibold truncate" style={{ fontFamily: BODY }}>
-            <strong>Live Neural Backend Connected:</strong> FastAPI • Faster-Whisper ASR • DeBERTa-v3 NLI active
-          </span>
-        </div>
-        <span className="text-[10px] font-mono uppercase bg-emerald-200/70 text-emerald-900 px-2 py-0.5 rounded font-bold shrink-0">
-          Live 8000
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className="mb-6 rounded-2xl p-4 sm:p-5 border-2 shadow-sm fl-fade-up"
-      style={{
-        backgroundColor: "#FFFDF5",
-        borderColor: "#F59E0B",
-        boxShadow: `4px 4px 0 ${C.line}`,
-      }}
-    >
-      <div className="flex items-start gap-3">
-        <div className="w-8 h-8 rounded-full bg-amber-100 border border-amber-300 flex items-center justify-center shrink-0 text-amber-700 mt-0.5">
-          <AlertTriangle className="w-4 h-4" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-xs sm:text-sm font-bold text-amber-950 uppercase tracking-wide" style={{ fontFamily: DISPLAY }}>
-              Backend Offline • Standalone Interactive Mode Active
-            </h4>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setExpanded(!expanded)}
-                className="text-[11px] font-bold text-amber-900 underline hover:text-amber-700"
-              >
-                {expanded ? "Hide instructions ▲" : "How to run backend ▼"}
-              </button>
-              <button
-                type="button"
-                onClick={onRetry}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-200/80 hover:bg-amber-300 text-amber-950 transition-colors shadow-2xs"
-                title="Ping backend server on port 8000"
-              >
-                <RefreshCw className="w-3 h-3" />
-                <span>Retry 8000</span>
-              </button>
-            </div>
-          </div>
-
-          <p className="text-xs text-amber-900/90 mt-1.5 leading-relaxed" style={{ fontFamily: BODY }}>
-            ✨ <strong>Everything is functional below!</strong> You can use <strong>Live Mic</strong> speech input, tap sample claims, and verify evidence right now on your phone. To connect your laptop's local Faster-Whisper GPU models, run the backend:
-          </p>
-
-          {expanded && (
-            <div className="mt-3 fl-expand">
-              <div className="flex items-center justify-between gap-2 bg-slate-900 text-slate-100 px-3 py-2 rounded-lg font-mono text-[11px] overflow-x-auto shadow-inner">
-                <code className="text-amber-300 select-all whitespace-nowrap">{command}</code>
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="shrink-0 text-slate-400 hover:text-white p-1 rounded transition-colors"
-                  title="Copy launch command"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-              <p className="text-[10px] font-mono text-amber-800 mt-1.5">
-                Run inside <code className="font-bold">factlens_repo_starter/backend</code> in PowerShell or terminal.
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function InputScreen({
-  text,
-  setText,
-  onAnalyze,
-  shakeKey,
-  deviceCount = 1,
-  onSyncText,
-  backendStatus = "checking",
-  backendInfo = null,
-  onRetryBackend,
-  onShowOfflineModal
-}) {
+function InputScreen({ text, setText, onAnalyze, shakeKey }) {
   const [mouse, setMouse] = useState(null);
   const heroRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -767,7 +655,7 @@ function InputScreen({
         reader.onloadend = async () => {
           try {
             const base64Audio = String(reader.result).split(",")[1];
-            const API_BASE = getApiBase();
+            const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
             const resp = await fetch(`${API_BASE}/api/transcribe`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -785,7 +673,6 @@ function InputScreen({
                 setText((prev) => {
                   const prefix = prev.trim() ? prev.trim() + " " : "";
                   const updated = (prefix + cleanText).slice(0, MAX_CHARS);
-                  if (onSyncText) onSyncText(updated, audioLang);
                   return updated;
                 });
                 setAudioStatus(
@@ -830,91 +717,12 @@ function InputScreen({
     }
   };
 
-  const recognitionRef = useRef(null);
-
-  const startSpeechRecognition = () => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setAudioStatus("Browser speech recognition is not supported on this device. Please type your claim.");
-      return;
-    }
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = audioLang === "ur-PK" ? "ur-PK" : "en-US";
-
-      recognition.onstart = () => {
-        setIsRecording(true);
-        isRecordingRef.current = true;
-        setAudioStatus(
-          audioLang === "ur-PK"
-            ? "مائیک فعال ہے... براہ کرم بولیں"
-            : "Listening... Speak clearly (click Stop Mic when finished)"
-        );
-      };
-
-      recognition.onresult = (event) => {
-        let transcript = "";
-        for (let i = 0; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
-        }
-        if (transcript.trim()) {
-          const prefix = baseTextRef.current ? baseTextRef.current + " " : "";
-          const updated = (prefix + transcript.trim()).slice(0, MAX_CHARS);
-          setText(updated);
-          if (onSyncText) onSyncText(updated, audioLang);
-        }
-      };
-
-      recognition.onerror = (e) => {
-        console.warn("Speech recognition notice:", e.error);
-        if (e.error !== "no-speech") {
-          setAudioStatus(`Microphone status: ${e.error}`);
-        }
-      };
-
-      recognition.onend = () => {
-        setIsRecording(false);
-        isRecordingRef.current = false;
-        setAudioStatus("Voice input captured!");
-      };
-
-      recognition.start();
-      recognitionRef.current = recognition;
-    } catch (e) {
-      console.warn("SpeechRecognition start error:", e);
-      startMediaRecorder();
-    }
-  };
-
-  const stopSpeechRecognition = () => {
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch (err) {
-        console.debug("Recognition stop error:", err);
-      }
-      recognitionRef.current = null;
-    }
-    setIsRecording(false);
-    isRecordingRef.current = false;
-  };
-
   const toggleRecording = () => {
     baseTextRef.current = text.trim();
     if (isRecording) {
-      if (recognitionRef.current) {
-        stopSpeechRecognition();
-      } else {
-        stopMediaRecorder();
-      }
+      stopMediaRecorder();
     } else {
-      if (backendStatus === "online") {
-        startMediaRecorder();
-      } else {
-        startSpeechRecognition();
-      }
+      startMediaRecorder();
     }
   };
 
@@ -929,7 +737,7 @@ function InputScreen({
     reader.onload = async () => {
       try {
         const base64Audio = reader.result ? String(reader.result).split(",")[1] : null;
-        const API_BASE = getApiBase();
+        const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
         const resp = await fetch(`${API_BASE}/api/transcribe`, {
           method: "POST",
@@ -950,7 +758,6 @@ function InputScreen({
         if (data.transcription && data.transcription.trim()) {
           const cleanText = data.transcription.trim();
           setText(cleanText);
-          if (onSyncText) onSyncText(cleanText, audioLang);
           setAudioStatus(`Transcribed via ${data.source} (${data.detected_language.toUpperCase()}, conf: ${data.confidence}): "${file.name}"`);
         } else {
           setAudioStatus("Whisper detected silence or unintelligible speech in this audio clip.");
@@ -977,82 +784,45 @@ function InputScreen({
       ref={heroRef}
       onMouseMove={handleMove}
       onMouseLeave={() => setMouse(null)}
-      className="min-h-screen flex flex-col items-center px-4 sm:px-6 py-8 sm:py-16 relative overflow-hidden"
+      className="min-h-screen flex flex-col items-center px-6 py-16 relative overflow-hidden"
       style={{ backgroundColor: C.paper, backgroundImage: `radial-gradient(${C.lineOuter} 1px, transparent 1px)`, backgroundSize: "24px 24px" }}
     >
-      {/* single orchestrated hero moment: soft spotlight that follows cursor or ambient mobile glow */}
+      {/* single orchestrated hero moment: a soft spotlight that follows the cursor */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
-          background: mouse
-            ? `radial-gradient(480px circle at ${mouse.x * 100}% ${mouse.y * 100}%, ${C.brandSoft}55, transparent 70%)`
-            : `radial-gradient(360px circle at 50% 15%, ${C.brandSoft}35, transparent 70%)`,
+          background: mouse ? `radial-gradient(480px circle at ${mouse.x * 100}% ${mouse.y * 100}%, ${C.brandSoft}55, transparent 70%)` : "transparent",
           transition: "background 0.15s ease-out",
         }}
       />
 
-      {/* Floating decorative stickers animated on both mobile and desktop */}
-      <div className="fl-float absolute w-12 sm:w-16 h-5 sm:h-6 opacity-60" style={{ top: "8%", left: "4%", backgroundColor: C.highlight, "--rot": "-8deg", transform: "rotate(-8deg)" }} />
-      <div className="fl-float absolute w-3 h-3 rounded-full opacity-50" style={{ top: "45%", left: "6%", backgroundColor: C.brand, "--rot": "0deg", animationDelay: "1.2s" }} />
-      <div className="fl-float absolute w-3.5 h-3.5 rounded-full opacity-50" style={{ top: "10%", right: "6%", backgroundColor: C.info, "--rot": "0deg", animationDelay: "2.4s" }} />
+      <div className="fl-float absolute w-16 h-6 hidden sm:block" style={{ top: "18%", left: "6%", backgroundColor: C.highlight, opacity: 0.6, "--rot": "-8deg", transform: "rotate(-8deg)" }} />
+      <div className="fl-float absolute w-3 h-3 rounded-full hidden sm:block" style={{ top: "62%", left: "9%", backgroundColor: C.brand, opacity: 0.5, "--rot": "0deg", animationDelay: "1.2s" }} />
+      <div className="fl-float absolute w-3 h-3 rounded-full hidden sm:block" style={{ top: "12%", right: "10%", backgroundColor: C.info, opacity: 0.5, "--rot": "0deg", animationDelay: "2.4s" }} />
 
       <div className="w-full max-w-2xl relative">
-        {/* Responsive Header: Guaranteed no overlap on mobile or desktop */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-8 sm:mb-14 fl-fade-up">
+        <div className="flex items-center justify-between mb-14 fl-fade-up">
           <Logo />
-          <div className="flex items-center gap-2 shrink-0">
-            {deviceCount > 1 ? (
-              <div
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-400 shadow-xs animate-pulse"
-                style={{ fontFamily: MONO }}
-                title="Phone and laptop are synced in real-time"
-              >
-                <Radio className="w-3.5 h-3.5 text-emerald-600 animate-pulse" />
-                <span>Live Sync ({deviceCount})</span>
-              </div>
-            ) : (
-              <div
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold"
-                style={{
-                  backgroundColor: C.paperRaised,
-                  border: `1.5px solid ${C.ink}`,
-                  fontFamily: MONO,
-                  color: C.ink,
-                }}
-              >
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>FactLens Active</span>
-              </div>
-            )}
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold" style={{ backgroundColor: C.paperRaised, border: `1.5px solid ${C.ink}` }}>
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span style={{ fontFamily: MONO, color: C.ink }}>FactLens NLP Pipeline • Active</span>
           </div>
         </div>
 
-        {/* Backend Connectivity Status Notification */}
-        <BackendStatusBar status={backendStatus} info={backendInfo} onRetry={onRetryBackend} onShowInstructions={onShowOfflineModal} />
-
-        {/* Hero Title & Animated Doodle */}
-        <div className="flex flex-col sm:grid sm:grid-cols-[1fr_150px] gap-6 items-center">
-          <div className="fl-fade-up w-full" style={{ animationDelay: "0.05s" }}>
-            <div className="flex items-start justify-between gap-3">
-              <h1 className="text-3xl sm:text-[2.75rem] font-extrabold leading-[1.1] tracking-tight" style={{ color: C.ink, fontFamily: DISPLAY }}>
-                Automated Fact Verification & Evidence Retrieval
-              </h1>
-              {/* Doodle displayed beside title on mobile so animations shine on phones! */}
-              <div className="block sm:hidden w-16 h-16 shrink-0 fl-float" style={{ "--rot": "-4deg" }}>
-                <HeroDoodle mouse={mouse} />
-              </div>
-            </div>
-            <p className="mt-3 sm:mt-4 text-sm sm:text-base max-w-lg leading-relaxed" style={{ color: C.inkSoft, fontFamily: BODY }}>
+        <div className="grid sm:grid-cols-[1fr_150px] gap-6 items-center">
+          <div className="fl-fade-up" style={{ animationDelay: "0.05s" }}>
+            <h1 className="text-4xl sm:text-[2.75rem] font-extrabold leading-[1.08] tracking-tight" style={{ color: C.ink, fontFamily: DISPLAY }}>
+              Automated Fact Verification & Evidence Retrieval
+            </h1>
+            <p className="mt-4 text-base max-w-lg leading-relaxed" style={{ color: C.inkSoft, fontFamily: BODY }}>
               FactLens resolves pronouns, extracts factual assertions, and verifies claims against multi-source evidence corpora using BM25 and semantic embeddings.
             </p>
           </div>
-          <div className="hidden sm:block w-full h-full fl-fade-up" style={{ animationDelay: "0.15s" }}>
-            <HeroDoodle mouse={mouse} />
-          </div>
+          <div className="hidden sm:block w-full h-full fl-fade-up" style={{ animationDelay: "0.15s" }}><HeroDoodle mouse={mouse} /></div>
         </div>
 
         <div
-          className={`fl-input-card mt-8 sm:mt-10 rounded-2xl overflow-hidden fl-fade-up ${shakeKey ? "fl-shake" : ""}`}
+          className={`fl-input-card mt-10 rounded-2xl overflow-hidden fl-fade-up ${shakeKey ? "fl-shake" : ""}`}
           style={{ backgroundColor: C.paperRaised, border: `2px solid ${C.ink}`, boxShadow: `5px 5px 0 ${C.line}`, animationDelay: "0.2s" }}
         >
           {/* Audio Input Header / Mode Selector (Responsive flex-wrap) */}
@@ -1124,11 +894,7 @@ function InputScreen({
 
           <textarea
             value={text}
-            onChange={(e) => {
-              const nextVal = e.target.value.slice(0, MAX_CHARS);
-              setText(nextVal);
-              if (onSyncText) onSyncText(nextVal);
-            }}
+            onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
             onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") onAnalyze(text); }}
             placeholder="Paste text or speak using Live Mic / Upload Audio above…"
             rows={5}
@@ -1729,82 +1495,10 @@ export default function App() {
   const [pendingCorefCount, setPendingCorefCount] = useState(0);
   const [toast, setToast] = useState(null);
   const [shake, setShake] = useState(0);
-  const [deviceCount, setDeviceCount] = useState(1);
-  const [backendStatus, setBackendStatus] = useState("checking"); // "online" | "offline" | "checking"
-  const [backendInfo, setBackendInfo] = useState(null);
 
-  const API_BASE = getApiBase();
-  const wsRef = useRef(null);
-  const textRef = useRef(text);
-  const runAnalysisRef = useRef(null);
+  const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-  useEffect(() => {
-    textRef.current = text;
-  }, [text]);
-
-  // Active Health Prober:
-  // Detects whether FastAPI is running on port 8000.
-  // When offline, seamlessly falls back to Standalone Interactive Simulation
-  // and guides the user/evaluator on how to start the neural backend.
-  const checkBackendHealth = useCallback(async () => {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
-      const res = await fetch(`${API_BASE}/api/health`, { signal: controller.signal });
-      clearTimeout(timeoutId);
-      if (res.ok) {
-        const data = await res.json();
-        setBackendStatus("online");
-        setBackendInfo(data);
-        return true;
-      }
-      setBackendStatus("offline");
-      return false;
-    } catch {
-      setBackendStatus("offline");
-      return false;
-    }
-  }, [API_BASE]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      checkBackendHealth();
-    }, 100);
-    const interval = setInterval(checkBackendHealth, 8000);
-    return () => {
-      clearTimeout(timer);
-      clearInterval(interval);
-    };
-  }, [checkBackendHealth]);
-
-  const broadcastSyncText = useCallback((updatedText, audioLang = "en-US") => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({
-        type: "UPDATE_TEXT",
-        text: updatedText,
-        audioLang: audioLang,
-        timestamp: Date.now(),
-      }));
-    } else {
-      // REST fallback
-      fetch(`${API_BASE}/api/sync/state`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: updatedText, audioLang: audioLang }),
-      }).catch(() => {});
-    }
-  }, [API_BASE]);
-
-  const broadcastAnalyze = useCallback((targetText) => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({
-        type: "ANALYZE_TRIGGER",
-        text: targetText,
-      }));
-    }
-  }, []);
-
-  const fetchRealAnalysis = useCallback(async (cleanText) => {
+  const fetchRealAnalysis = async (cleanText) => {
     try {
       const res = await fetch(`${API_BASE}/api/analyze`, {
         method: "POST",
@@ -1875,7 +1569,7 @@ export default function App() {
     } catch {
       return null;
     }
-  }, [API_BASE]);
+  };
 
   // urdu evidence is translated after the verdict arrives (it takes about a second per passage), in one batched request
   const translateEvidenceToUrdu = async (texts) => {
@@ -1895,13 +1589,9 @@ export default function App() {
 
   const analysisRunRef = useRef(0);
 
-
-  const runAnalysis = useCallback(async (inputText, exampleId, shouldBroadcast = true) => {
+  const runAnalysis = async (inputText, exampleId) => {
     const clean = inputText.trim();
     if (!clean) { setShake((s) => s + 1); return; }
-    if (shouldBroadcast) {
-      broadcastAnalyze(clean);
-    }
     setAnalyzedText(clean);
     setScreen("loading");
     setStageIndex(0);
@@ -1952,86 +1642,9 @@ export default function App() {
       setTimeout(advance, delay);
     };
     setTimeout(advance, 340);
-  }, [broadcastAnalyze, fetchRealAnalysis]);
-
-  useEffect(() => {
-    runAnalysisRef.current = runAnalysis;
-  }, [runAnalysis]);
-
-  // Live Cross-Device Sync WebSocket:
-  // Mirrors speech input, text edits, and analysis triggers in real time between mobile phone and laptop.
-  useEffect(() => {
-    let active = true;
-    let ws = null;
-    let reconnectTimer = null;
-
-    const connectWebSocket = () => {
-      try {
-        const hostname = (typeof window !== "undefined" && window.location.hostname) || "localhost";
-        const wsUrl = `ws://${hostname}:8000/ws/sync`;
-        ws = new WebSocket(wsUrl);
-
-        ws.onopen = () => {
-          if (!active) return;
-          setBackendStatus("online");
-        };
-
-        ws.onmessage = (event) => {
-          if (!active) return;
-          try {
-            const data = JSON.parse(event.data);
-            if (data.type === "INIT_STATE") {
-              if (data.state && data.state.text && !textRef.current) {
-                setText(data.state.text);
-              }
-              if (data.device_count) setDeviceCount(data.device_count);
-            } else if (data.type === "DEVICE_COUNT") {
-              setDeviceCount(data.count || 1);
-            } else if (data.type === "SYNC_TEXT") {
-              if (data.text !== undefined && data.text !== textRef.current) {
-                setText(data.text);
-              }
-            } else if (data.type === "ANALYZE_TRIGGER") {
-              if (data.text && runAnalysisRef.current) {
-                runAnalysisRef.current(data.text, null, false);
-              }
-            }
-          } catch (e) {
-            console.error("WebSocket message parsing error:", e);
-          }
-        };
-
-        ws.onclose = () => {
-          if (!active) return;
-          reconnectTimer = setTimeout(connectWebSocket, 2000);
-        };
-
-        ws.onerror = () => {
-          if (ws) ws.close();
-        };
-
-        wsRef.current = ws;
-      } catch (err) {
-        console.warn("WebSocket setup warning:", err);
-      }
-    };
-
-    connectWebSocket();
-
-    return () => {
-      active = false;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      if (ws) ws.close();
-    };
-  }, []);
-
-  const reset = () => {
-    setScreen("input");
-    setText("");
-    setResults(null);
-    broadcastSyncText("");
-    window.scrollTo(0, 0);
   };
+
+  const reset = () => { setScreen("input"); setText(""); setResults(null); window.scrollTo(0, 0); };
 
   useEffect(() => {
     if (!shake) return;
@@ -2046,19 +1659,7 @@ export default function App() {
       <div className="fl-grain" aria-hidden="true" />
       {screen === "loading" && <LoadingScreen stageIndex={stageIndex} usedRetry={pendingRetry} usedWikipediaFallback={pendingWikipedia} corefCount={pendingCorefCount} />}
       {screen === "results" && results && <ResultsScreen originalText={analyzedText} results={results} onReset={reset} onCopied={() => setToast("Report copied")} />}
-      {screen === "input" && (
-        <InputScreen
-          text={text}
-          setText={setText}
-          onAnalyze={runAnalysis}
-          shakeKey={shake}
-          deviceCount={deviceCount}
-          onSyncText={broadcastSyncText}
-          backendStatus={backendStatus}
-          backendInfo={backendInfo}
-          onRetryBackend={checkBackendHealth}
-        />
-      )}
+      {screen === "input" && <InputScreen text={text} setText={setText} onAnalyze={runAnalysis} shakeKey={shake} />}
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
     </div>
   );
