@@ -5,6 +5,8 @@ so before evidence counts as support, the claim's own subjects (named entities, 
 are none) have to appear in it. used by the corpus verifier and the wikipedia verifier.
 """
 
+from app.concurrency import load_once
+
 import re
 from functools import lru_cache
 from math import ceil
@@ -19,7 +21,7 @@ _GENERIC_PROPN = {
 _NUMERIC_ENTITY_LABELS = {"CARDINAL", "ORDINAL", "DATE", "TIME", "PERCENT", "MONEY", "QUANTITY"}
 _NAME_NOISE = {"mount", "saint", "new", "the", "lake", "river", "city", "state"}
 
-@lru_cache (maxsize = 1)
+@load_once
 def get_nlp ():
     return spacy.load ("en_core_web_sm")
 

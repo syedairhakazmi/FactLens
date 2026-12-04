@@ -42,6 +42,8 @@ _WARNED_NO_CONTACT = False
 _HTTP_CLIENT = None
 _CLIENT_LOCK = threading.Lock ()
 _CACHE_WRITE_LOCK = threading.Lock ()
+# at most this many Wikipedia requests at the same time, however many claims are being checked (the live module checks several at once)
+_HTTP_SLOTS = threading.BoundedSemaphore (6)
 
 _DISAMBIGUATION_PATTERN = re.compile (r"\b(can|may) (also )?(mean|refer)\b|\brefers? to\b|\(disambiguation\)", re.I)
 
@@ -94,7 +96,8 @@ def _call_api (params):
         return _load_api_cache () [cache_key]
 
     headers = {"User-Agent": _user_agent (), "Api-User-Agent": _user_agent ()}
-    response = _client ().get (WIKI_API_URL, params = params, headers = headers)
+    with _HTTP_SLOTS:
+        response = _client ().get (WIKI_API_URL, params = params, headers = headers)
     response.raise_for_status ()
     value = response.json ()
 

@@ -1,4 +1,9 @@
+import os
+
 import pytest
+
+# a developer's backend/.env (keys, settings) must not leak into the unit tests: set before the app is imported
+os.environ ["FACTLENS_NO_DOTENV"] = "1"
 
 @pytest.fixture (autouse = True)
 def claim_model_off_by_default (monkeypatch):
@@ -8,4 +13,7 @@ def claim_model_off_by_default (monkeypatch):
     # never call a hosted claim model from tests, even when the developer's shell has a key
     monkeypatch.delenv ("OPENROUTER_API_KEY", raising = False)
     monkeypatch.delenv ("GROQ_API_KEY", raising = False)
+    monkeypatch.delenv ("GROQ_API_KEY_LIVE", raising = False)
+    monkeypatch.delenv ("OPENROUTER_API_KEY_LIVE", raising = False)
+    monkeypatch.delenv ("FACTLENS_LIVE_CLAIM_LLM", raising = False)
     monkeypatch.delenv ("FACTLENS_CLAIM_LLM_BACKEND", raising = False)

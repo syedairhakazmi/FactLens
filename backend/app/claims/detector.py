@@ -1,5 +1,5 @@
 import string
-from app.concurrency import MODEL_LOCK
+from app.concurrency import MODEL_LOCK, load_once
 import logging
 from dataclasses import dataclass
 from functools import lru_cache
@@ -31,11 +31,11 @@ class ClassifiedSentence:
     subjectivity_score: float | None = None
     category: str = "Fact"
 
-@lru_cache (maxsize = 1)
+@load_once
 def _get_nlp ():
     return spacy.load ("en_core_web_sm")
 
-@lru_cache (maxsize = 1)
+@load_once
 def _get_model ():
     try:
         from transformers import pipeline

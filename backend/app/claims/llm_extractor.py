@@ -20,7 +20,8 @@ that do not store or train on prompts: data_collection deny).
 - FACTLENS_CLAIM_LLM_TIMEOUT: seconds before giving up and using the rule-based decomposer (default 20)
 """
 
-from app.concurrency import MODEL_LOCK
+from app.concurrency import MODEL_LOCK, load_once
+from app.llm_profile import api_key, claims_use_model
 import json
 import logging
 import os
@@ -81,7 +82,7 @@ def backend ():
     if choice in ("groq", "openrouter", "local"):
         return choice
     for name in ("groq", "openrouter"):
-        if os.environ.get (HOSTED [name] ["key"]):
+        if api_key (HOSTED [name] ["key"]):
             return name
     return "local"
 
@@ -93,7 +94,7 @@ def is_enabled ():
         return False
     name = backend ()
     if name in HOSTED:
-        return bool (os.environ.get (HOSTED [name] ["key"]))
+        return bool (api_key (HOSTED [name] ["key"]))
     return os.path.isdir (model_path ())
 
 def _timeout ():
@@ -138,7 +139,7 @@ def ask_hosted_messages (name, messages, what = "claim model", model = None, max
         "temperature": 0,
         **config ["extra"],
     }
-    headers = {"Authorization": "Bearer " + os.environ [config ["key"]]}
+    headers = {"Authorization": "Bearer " + api_key (config ["key"])}
     for attempt in (1, 2):
         try:
             response = httpx.post (config ["url"], json = payload, headers = headers, timeout = _timeout ())
@@ -172,7 +173,7 @@ def _ask_hosted (name, text):
     # the claim model's answer text for the input, or None on any failure
     return ask_hosted_messages (name, build_messages (text))
 
-@lru_cache (maxsize = 1)
+@load_once
 def _get_model ():
     # (tokenizer, model) loaded once in 4-bit on the gpu, or None. without a gpu a 3b model is too slow for a request
     try:
@@ -218,6 +219,8 @@ def parse_claims (answer):
 def extract_claims_with_llm (text):
     # standalone factual claims of the text (an empty list when it has none), or None when the model is unavailable or fails
     text = (text or "").strip ()
+    if not claims_use_model ():
+        return None        # the live video module: the rule-based splitter extracts the claims (see app/llm_profile.py)
     if len (text) == 0 or len (text) > MAX_INPUT_CHARS or not is_enabled ():
         return None
     if backend () in HOSTED:

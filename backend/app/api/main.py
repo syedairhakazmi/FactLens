@@ -5,6 +5,7 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor
 
 from app.concurrency import claim_workers
+from app.llm_profile import submit as submit_in_context, map_in_context, wants_urdu_display, tries_other_readings
 from typing import List, Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,6 +42,9 @@ app.add_middleware (
     allow_methods = ["*"],
     allow_headers = ["*"],
 )
+
+from app.live.router import router as live_router
+app.include_router (live_router)
 
 DEFAULT_EVIDENCE_CORPUS = [
     (
@@ -332,7 +336,7 @@ def _decide_with_other_readings (urdu_text, first_reading):
         # own, not the claims' pool: a claim waiting here would hold one of the claim workers and could starve its own readings.
         # the models still take turns behind MODEL_LOCK
         with ThreadPoolExecutor (max_workers = len (to_check)) as readings_pool:
-            outcomes = list (readings_pool.map (_english_chain_for_reading, to_check))
+            outcomes = list (map_in_context (readings_pool, _english_chain_for_reading, to_check))
     else:
         outcomes = [_english_chain_for_reading (reading) for reading in to_check]
     decided = [(reading,) + outcome for reading, outcome in zip (to_check, outcomes) if outcome is not None]
@@ -483,7 +487,7 @@ def analyze_pipeline (payload: AnalyzeRequest):
                     related_val = [RelatedEvidence (text = text, source = source) for text, source in wikipedia_result.related]
 
             # one-claim urdu input still undecided: check the other likely readings of the urdu text
-            if input_is_urdu and verification_result.verdict == "Not Enough Evidence" and len (classified_sentences) == 1 and len (atomic_claims) == 1:
+            if input_is_urdu and verification_result.verdict == "Not Enough Evidence" and len (classified_sentences) == 1 and len (atomic_claims) == 1 and tries_other_readings ():
                 other = _timed ("other urdu readings", _decide_with_other_readings, raw_text, atomic_claim)
                 if other == "disagree":
                     verification_result = replace (verification_result, reason = verification_result.reason + " Other readings of the Urdu text lead to different verdicts, so none is given.")
@@ -526,7 +530,7 @@ def analyze_pipeline (payload: AnalyzeRequest):
             if len (classified_sentences) == 1 and len (atomic_claims) == 1:
                 sub_text_ur = raw_text.strip ()
             else:
-                sub_text_ur = translate_en_to_ur (claim_display_text)
+                sub_text_ur = translate_en_to_ur (claim_display_text) if wants_urdu_display () else None
             verdict_ur_val = get_urdu_verdict (verification_result.verdict)
             status_ur_val = get_urdu_verdict ("Fact")
             reason_ur_val = get_urdu_reason (verification_result.reason)
@@ -586,7 +590,7 @@ def analyze_pipeline (payload: AnalyzeRequest):
             reason_ur_val = None
             if input_is_urdu:
                 # a one-sentence urdu input is shown in the user's own words instead of a round trip through english
-                sub_text_ur = raw_text.strip () if len (classified_sentences) == 1 else translate_en_to_ur (raw_sentence_text)
+                sub_text_ur = raw_text.strip () if len (classified_sentences) == 1 else (translate_en_to_ur (raw_sentence_text) if wants_urdu_display () else None)
                 status_ur_val = get_urdu_verdict (category_label)
                 reason_ur_val = get_urdu_reason (category_reason)
             sub_claims.append (
@@ -602,7 +606,7 @@ def analyze_pipeline (payload: AnalyzeRequest):
         else:
             atomic_claims = sentence_claims if sentence_claims else decompose (classified_item.text)
             for atomic_claim in atomic_claims:
-                sub_claims.append (pool.submit (check_claim, atomic_claim, atomic_claims, raw_sentence_text, sentence_claims, is_coref_modified))
+                sub_claims.append (submit_in_context (pool, check_claim, atomic_claim, atomic_claims, raw_sentence_text, sentence_claims, is_coref_modified))
 
     # wait for the claims still being checked and put every result back in the order of the input
     try:
@@ -904,4 +908,11 @@ def warm_up_models ():
             translate_many (["The warm-up sentence."], "en", "ur")
         except Exception as exc:
             print ("warm-up skipped for english -> urdu:", exc)
+    # the live video module's speech model: on a machine without a usable GPU it loads in the background (about 7 s, ~1.7 GB of memory), so the
+    # first live session does not wait for it. with a GPU nothing is loaded here (the model uses the GPU only while a video is transcribed).
+    # FACTLENS_LIVE_PRELOAD=0 skips it
+    if os.environ.get ("FACTLENS_LIVE_PRELOAD", "1") != "0":
+        import threading
+        from app.live import asr as _live_asr
+        threading.Thread (target = _live_asr.preload, name = "live-asr-preload", daemon = True).start ()
     print ("warm-up finished in " + str (round (time.time () - started, 1)) + "s")

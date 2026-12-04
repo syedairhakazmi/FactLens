@@ -1,3 +1,4 @@
+from app.concurrency import load_once
 import logging
 from functools import lru_cache
 import spacy
@@ -13,7 +14,7 @@ _COMPLEMENT_DEPS = {
 }
 _MIN_WORDS = 3
 
-@lru_cache (maxsize = 1)
+@load_once
 def _get_nlp ():
     # load spacy small english model
     return spacy.load ("en_core_web_sm")

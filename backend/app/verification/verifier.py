@@ -1,5 +1,5 @@
 import logging
-from app.concurrency import MODEL_LOCK
+from app.concurrency import MODEL_LOCK, load_once
 import os
 import re
 from dataclasses import dataclass
@@ -34,7 +34,7 @@ _NLI_MODEL_NAME = os.environ.get ("FACTLENS_NLI_MODEL", "MoritzLaurer/DeBERTa-v3
 # column order every caller works with, whatever order the model uses internally
 _CANONICAL_LABELS = ["contradiction", "entailment", "neutral"]
 
-@lru_cache (maxsize = 1)
+@load_once
 def _get_model ():
     if CrossEncoder is None:
         return None
@@ -55,7 +55,7 @@ def _get_model ():
 # trained passage-relevance model (ms marco): does this passage address the claim, or only share words with it?
 _RELEVANCE_MODEL_NAME = os.environ.get ("FACTLENS_RELEVANCE_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
 
-@lru_cache (maxsize = 1)
+@load_once
 def _get_relevance_model ():
     if CrossEncoder is None:
         return None

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import LiveFactCheck from "./LiveFactCheck.jsx";
 import {
   Search, ChevronDown,
   CheckCircle2, XCircle, HelpCircle, ArrowLeft, Loader2,
@@ -598,7 +599,7 @@ function Toast({ message, onDone }) {
 const CATEGORY_COLOR = { factcheck: C.info, hatespeech: C.brand };
 const MAX_CHARS = 3000;
 
-function InputScreen({ text, setText, onAnalyze, shakeKey }) {
+function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive }) {
   const [mouse, setMouse] = useState(null);
   const heroRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -803,9 +804,16 @@ function InputScreen({ text, setText, onAnalyze, shakeKey }) {
       <div className="w-full max-w-2xl relative">
         <div className="flex items-center justify-between mb-14 fl-fade-up">
           <Logo />
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold" style={{ backgroundColor: C.paperRaised, border: `1.5px solid ${C.ink}` }}>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span style={{ fontFamily: MONO, color: C.ink }}>FactLens NLP Pipeline • Active</span>
+          <div className="flex items-center gap-2.5">
+            {onOpenLive && (
+              <button onClick={onOpenLive} className="px-3 py-1.5 rounded-full text-xs font-bold" style={{ backgroundColor: C.brand, color: "#fff", fontFamily: BODY }}>
+                Live video check
+              </button>
+            )}
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold" style={{ backgroundColor: C.paperRaised, border: `1.5px solid ${C.ink}` }}>
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span style={{ fontFamily: MONO, color: C.ink }}>FactLens NLP Pipeline • Active</span>
+            </div>
           </div>
         </div>
 
@@ -1659,7 +1667,8 @@ export default function App() {
       <div className="fl-grain" aria-hidden="true" />
       {screen === "loading" && <LoadingScreen stageIndex={stageIndex} usedRetry={pendingRetry} usedWikipediaFallback={pendingWikipedia} corefCount={pendingCorefCount} />}
       {screen === "results" && results && <ResultsScreen originalText={analyzedText} results={results} onReset={reset} onCopied={() => setToast("Report copied")} />}
-      {screen === "input" && <InputScreen text={text} setText={setText} onAnalyze={runAnalysis} shakeKey={shake} />}
+      {screen === "input" && <InputScreen text={text} setText={setText} onAnalyze={runAnalysis} shakeKey={shake} onOpenLive={() => { setScreen("live"); window.scrollTo(0, 0); }} />}
+      {screen === "live" && <LiveFactCheck onBack={() => { setScreen("input"); window.scrollTo(0, 0); }} />}
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
     </div>
   );

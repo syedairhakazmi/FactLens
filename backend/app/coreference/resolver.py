@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from functools import lru_cache
-from app.concurrency import MODEL_LOCK
+from app.concurrency import MODEL_LOCK, load_once
 import spacy
 
 try:
@@ -29,7 +29,7 @@ _NAME_ENTITY_TYPES = {
     "PRODUCT", "EVENT", "WORK_OF_ART", "LAW",
 }
 
-@lru_cache (maxsize = 1)
+@load_once
 def _get_nlp ():
     return spacy.load ("en_core_web_sm")
 
@@ -120,7 +120,7 @@ def _render (pronoun, representative, representative_text):
         new_text = representative_text
     return _match_case (new_text, representative, pronoun)
 
-@lru_cache (maxsize = 1)
+@load_once
 def _get_model ():
     if LingMessCoref is None:
         return None

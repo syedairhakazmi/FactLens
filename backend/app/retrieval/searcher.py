@@ -1,5 +1,5 @@
 import os
-from app.concurrency import MODEL_LOCK
+from app.concurrency import MODEL_LOCK, load_once
 import json
 import string
 from dataclasses import dataclass
@@ -50,7 +50,7 @@ def _tokenize (text):
 
     return clean_words
 
-@lru_cache (maxsize = 1)
+@load_once
 def _get_embedding_model ():
     # load bge-base embedding model (ranked #1 on mteb benchmark for retrieval)
     try:

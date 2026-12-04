@@ -16,6 +16,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 
 from app.claims import llm_extractor as _llm
+from app.llm_profile import api_key, map_in_context
 
 logger = logging.getLogger ("factlens")
 
@@ -33,7 +34,7 @@ def is_enabled ():
     if os.environ.get ("FACTLENS_TRANSLATE_LLM", "1") == "0":
         return False
     name = _llm.backend ()
-    return name in _llm.HOSTED and bool (os.environ.get (_llm.HOSTED [name] ["key"]))
+    return name in _llm.HOSTED and bool (api_key (_llm.HOSTED [name] ["key"]))
 
 def _answer_limit (text):
     # room for the translation (urdu and english scripts take a few tokens per character at most) without reserving the full
@@ -138,7 +139,7 @@ def translate_many (texts, source_lang, target_lang):
                 results [index] = result
     if leftovers:
         with ThreadPoolExecutor (max_workers = min (MAX_PARALLEL, len (leftovers))) as pool:
-            for index, result in zip (leftovers, pool.map (lambda i: translate (texts [i], source_lang, target_lang), leftovers)):
+            for index, result in zip (leftovers, map_in_context (pool, lambda i: translate (texts [i], source_lang, target_lang), leftovers)):
                 results [index] = result
     return results
 

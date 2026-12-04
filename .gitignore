@@ -28,3 +28,7 @@ frontend/dist/
 
 # Archives
 *.zip
+
+# live video module: uploaded media and the test video
+backend/live_media/
+backend/*.mp4
