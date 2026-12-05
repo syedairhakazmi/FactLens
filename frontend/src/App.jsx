@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useId } from "react";
 import { createPortal, flushSync } from "react-dom";
 import LiveFactCheck from "./LiveFactCheck.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
@@ -369,37 +369,6 @@ function OpinionPill({ label = "Opinion" }) {
 
 function NonCheckablePill({ label = "Not Checkable" }) {
   return <Pill color={C.warn} bg={C.warnSoft} icon={HelpCircle}>{label}</Pill>;
-}
-
-// Radial confidence gauge for the overall verdict.
-function ConfidenceGauge({ value, color, size = 76 }) {
-  const stroke = 6;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const [animated, setAnimated] = useState(0);
-  useEffect(() => {
-    const t = setTimeout(() => setAnimated(value), 120);
-    return () => clearTimeout(t);
-  }, [value]);
-  const offset = c - (animated / 100) * c;
-  return (
-    <div className="shrink-0 flex flex-col items-center">
-      <div className="relative" style={{ width: size, height: size }}>
-        <svg width={size} height={size} style={{ transform: "rotate(-90deg)", filter: `drop-shadow(0 0 6px ${tint(color, 45)})` }}>
-          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={C.line} strokeWidth={stroke} />
-          <circle
-            cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
-            strokeDasharray={c} strokeDashoffset={offset}
-            style={{ transition: "stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1)" }}
-          />
-        </svg>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "1.15rem", color: C.ink, lineHeight: 1, letterSpacing: "-0.02em" }}>{value}<span style={{ fontSize: "0.65rem", color: C.inkFaint }}>%</span></span>
-        </div>
-      </div>
-      <span style={{ fontFamily: MONO, fontSize: "9px", color: C.inkFaint, marginTop: 4, letterSpacing: "0.08em", textTransform: "uppercase" }}>confidence</span>
-    </div>
-  );
 }
 
 // The pipeline, shown working on a sample claim. It plays once when the page opens and rests on the verdict.
@@ -852,7 +821,7 @@ const MEGA_MENUS = {
   },
 };
 
-function MegaMenuNav({ onOpenLive, onAction, onOpenCases, caseCount }) {
+function MegaMenuNav({ onAction, onOpenCases, caseCount }) {
   const [openMenu, setOpenMenu] = useState(null);
   const closeTimer = useRef(null);
 
@@ -996,7 +965,7 @@ function MegaMenuNav({ onOpenLive, onAction, onOpenCases, caseCount }) {
 }
 
 function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, setMode, onOpenCases, caseCount }) {
-  const [mouse, setMouse] = useState(null);
+  const [, setMouse] = useState(null);
   const [animatedPlaceholder, setAnimatedPlaceholder] = useState(INPUT_EXAMPLES[0]);
   const [inputFocused, setInputFocused] = useState(false);
   const heroRef = useRef(null);
@@ -1005,14 +974,8 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
   const nearLimit = text.length > MAX_CHARS * 0.85;
 
   useEffect(() => {
-    if (text || inputFocused) {
-      setAnimatedPlaceholder("");
-      return undefined;
-    }
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      setAnimatedPlaceholder(INPUT_EXAMPLES[0]);
-      return undefined;
-    }
+    if (text || inputFocused) return undefined;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return undefined;
     let phraseIndex = 0;
     let characterCount = INPUT_EXAMPLES[0].length;
     let erasing = true;
@@ -1316,7 +1279,7 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
       />
 
       {/* Render-style sticky mega-menu navbar (no theme toggle) */}
-      <MegaMenuNav onOpenLive={onOpenLive} onAction={handleNavAction} onOpenCases={onOpenCases} caseCount={caseCount} />
+      <MegaMenuNav onAction={handleNavAction} onOpenCases={onOpenCases} caseCount={caseCount} />
 
       <main className="fl-home-main w-full px-5 sm:px-8 xl:px-12 2xl:px-16 pt-14 pb-24 relative z-10">
         <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(440px,480px)] gap-10 items-center" data-fl-reveal>
@@ -1469,8 +1432,8 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
           <textarea
             ref={textareaRef}
             value={text}
-            onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
-            onFocus={() => setInputFocused(true)}
+            onChange={(e) => { setAnimatedPlaceholder(""); setText(e.target.value.slice(0, MAX_CHARS)); }}
+            onFocus={() => { setAnimatedPlaceholder(""); setInputFocused(true); }}
             onBlur={() => setInputFocused(false)}
             onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") onAnalyze(text); }}
             placeholder={inputFocused || text ? "Paste or type a claim to check…" : (animatedPlaceholder || INPUT_EXAMPLES[0])}
@@ -1691,38 +1654,6 @@ const HATE_PIPELINE = [
   ["Case file integration", "Run per sentence and show beside the fact check.", false],
 ];
 
-function PipelineColumn({ title, tag, tagStyle, children }) {
-  return (
-    <div className="p-5 rounded-2xl" style={{ backgroundColor: C.paperRaised, border: `2px solid ${C.ink}`, boxShadow: `5px 5px 0 ${C.line}` }}>
-      <div className="flex items-center justify-between gap-2 mb-4">
-        <span className="text-sm font-extrabold" style={{ color: C.ink, fontFamily: DISPLAY }}>{title}</span>
-        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider" style={{ ...tagStyle, fontFamily: MONO }}>{tag}</span>
-      </div>
-      <ol className="flex flex-col">{children}</ol>
-    </div>
-  );
-}
-
-function PipelineStep({ n, title, body, last, status }) {
-  const dot = status === "done"
-    ? { backgroundColor: "#DCFCE7", color: "#166534", border: "1.5px solid #86EFAC" }
-    : status === "next"
-      ? { backgroundColor: "#FEF3C7", color: "#B45309", border: "1.5px solid #FCD34D" }
-      : { backgroundColor: C.brand, color: "#fff", border: `1.5px solid ${C.brand}` };
-  return (
-    <li className="flex gap-3">
-      <div className="flex flex-col items-center">
-        <span className="w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-[11px] font-bold" style={{ ...dot, fontFamily: MONO }}>{n}</span>
-        {!last && <span className="w-px flex-1 my-1" style={{ backgroundColor: C.line }} />}
-      </div>
-      <div className={last ? "" : "pb-4"}>
-        <p className="text-sm font-bold" style={{ color: C.ink, fontFamily: BODY }}>{title}</p>
-        <p className="text-xs leading-relaxed mt-0.5" style={{ color: C.inkSoft, fontFamily: BODY }}>{body}</p>
-      </div>
-    </li>
-  );
-}
-
 function PipelineSection({ activeTab = "fact", onTabChange }) {
   const sectionRef = useRef(null);
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -1914,7 +1845,8 @@ function PipelineSection({ activeTab = "fact", onTabChange }) {
 // ---------------------------------------------------------------------------
 
 function LensMascot({ mood = "neutral", colorA = "#84A98C", colorB = "#52796F", size = 76, badge = null, bowtie = true, delay = "0s", trackGlobalPointer = false, circular = false }) {
-  const uid = useRef(`flm-${Math.random().toString(36).slice(2, 8)}`).current;
+  const rawUid = useId();
+  const uid = `flm-${rawUid.replace(/[^a-zA-Z0-9]/g, "")}`;
   const mascotRef = useRef(null);
   const [gaze, setGaze] = useState({ x: 0, y: 0 });
   const [pointerFace, setPointerFace] = useState(null);
@@ -2119,13 +2051,12 @@ function InteractiveShowcase({ onLoadExample }) {
       ? ["Searching the corpus", "Ranking passages", "Comparing sources"]
       : ["Extracting claims", "Retrieving evidence", "Comparing sources"];
 
+  const resetDemo = () => { setTypedChars(0); setPipelineStep(-1); setShowVerdict(false); };
+
   useEffect(() => {
     let character = 0;
     let interval;
     const timers = [];
-    setTypedChars(0);
-    setPipelineStep(-1);
-    setShowVerdict(false);
 
     interval = window.setInterval(() => {
       character = Math.min(active.prompt.length, character + 2);
@@ -2137,6 +2068,9 @@ function InteractiveShowcase({ onLoadExample }) {
         timers.push(window.setTimeout(() => setPipelineStep(2), 1950));
         timers.push(window.setTimeout(() => setShowVerdict(true), 2750));
         timers.push(window.setTimeout(() => {
+          setTypedChars(0);
+          setPipelineStep(-1);
+          setShowVerdict(false);
           setActiveId((currentId) => {
             const currentIndex = SHOWCASE_CASES.findIndex((item) => item.id === currentId);
             return SHOWCASE_CASES[(currentIndex + 1) % SHOWCASE_CASES.length].id;
@@ -2188,7 +2122,7 @@ function InteractiveShowcase({ onLoadExample }) {
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => setActiveId(c.id)}
+                    onClick={() => { resetDemo(); setActiveId(c.id); }}
                     className="text-left px-2.5 py-2 rounded-lg text-xs truncate transition-colors"
                     style={{
                       backgroundColor: isSel ? C.paperSoft : "transparent",
@@ -2778,15 +2712,6 @@ function LiveTraceScreen({ trace, receivedAny, inputText }) {
 // SCREEN 3 - RESULTS
 // ---------------------------------------------------------------------------
 
-// colour of the "where did this evidence come from" chip
-function sourceChipColors(source = "") {
-  if (source.includes("Wikipedia")) return [C.info, C.infoSoft];
-  if (source.includes("SciFact")) return [C.supported, C.supportedSoft];
-  if (source.includes("FEVER")) return [C.mixed, C.mixedSoft];
-  if (source.includes("AVeriTeC")) return [C.opinion, C.opinionSoft];
-  return [C.inkSoft, C.paperSoft];
-}
-
 function OnlineContext({ claim }) {
   const items = claim.onlineEvidence || [];
   const errors = claim.onlineErrors || [];
@@ -3042,7 +2967,6 @@ function BilingualClaimView({ claim }) {
   useEffect(() => {
     if (!open || isUrduInput || translation || !claim.text || !claim.evidence) return undefined;
     const controller = new AbortController();
-    setTranslation({ loading: true });
     const apiBase = import.meta.env.VITE_API_URL || "http://localhost:8000";
     fetch(`${apiBase}/api/translate`, {
       method: "POST",
@@ -3065,7 +2989,7 @@ function BilingualClaimView({ claim }) {
   const urduClaim = isUrduInput ? claim.text : translation?.claim;
   const englishEvidence = claim.evidenceEn || claim.evidence;
   const urduEvidence = isUrduInput ? (claim.evidenceUrPending ? null : claim.evidence) : translation?.evidence;
-  const loading = !isUrduInput && translation?.loading;
+  const loading = !isUrduInput && open && !translation && !!claim.text && !!claim.evidence;
   const error = !isUrduInput && translation?.error;
   const canReadUrdu = !!urduClaim && (!!urduEvidence || !claim.evidence);
 
@@ -4173,7 +4097,6 @@ function SavedCaseInsights({ cases }) {
   const factualClaims = allClaims.filter((claim) => claim.status === "Fact");
   const supported = factualClaims.filter((claim) => claim.verdict === "Supported").length;
   const refuted = factualClaims.filter((claim) => claim.verdict === "Refuted").length;
-  const inconclusive = factualClaims.length - supported - refuted;
   const evidenceGaps = factualClaims.filter((claim) => claim.verdict !== "Supported" && claim.verdict !== "Refuted").length;
   const totalFactClaims = factualClaims.length;
   const sourceCounts = new Map();
@@ -4262,6 +4185,7 @@ function SavedCasesDialog({ cases, onClose, onOpen, onDelete, onTogglePin, onUpd
   const [caseQuery, setCaseQuery] = useState("");
   const [caseVerdict, setCaseVerdict] = useState("all");
   const [caseAge, setCaseAge] = useState("all");
+  const [ageCutoffNow, setAgeCutoffNow] = useState(0);
   const [caseTag, setCaseTag] = useState("all");
   const importInputRef = useRef(null);
   useEffect(() => {
@@ -4278,7 +4202,7 @@ function SavedCasesDialog({ cases, onClose, onOpen, onDelete, onTogglePin, onUpd
     const verdictMatch = caseVerdict === "all" || factCheck?.overallVerdict === caseVerdict || claims.some((claim) => claim.verdict === caseVerdict || claim.status === caseVerdict);
     const savedAt = item.savedAt ? new Date(item.savedAt).getTime() : 0;
     const days = caseAge === "all" ? null : Number(caseAge);
-    const dateMatch = days == null || (savedAt > 0 && Number.isFinite(savedAt) && savedAt >= Date.now() - days * 24 * 60 * 60 * 1000);
+    const dateMatch = days == null || (savedAt > 0 && Number.isFinite(savedAt) && savedAt >= ageCutoffNow - days * 24 * 60 * 60 * 1000);
     const tags = Array.isArray(item.tags) ? item.tags : [];
     const tagMatch = caseTag === "all" || tags.includes(caseTag);
     const searchable = [item.title, item.originalText, ...tags, ...claims.flatMap((claim) => [claim.text, claim.textEn, claim.evidence, claim.evidenceEn, claim.source, claim.sourceTitle, claim.reason])].filter(Boolean).join(" ").toLocaleLowerCase();
@@ -4299,7 +4223,7 @@ function SavedCasesDialog({ cases, onClose, onOpen, onDelete, onTogglePin, onUpd
         {cases.length > 0 && <div className="fl-case-search-row">
           <label className="fl-case-search-input"><span>Search saved reports</span><div><Search aria-hidden="true" /><input type="search" value={caseQuery} onChange={(event) => setCaseQuery(event.target.value)} placeholder="Claim, evidence, source, or text" /></div></label>
           <label><span>Verdict</span><select value={caseVerdict} onChange={(event) => setCaseVerdict(event.target.value)}><option value="all">Any verdict</option><option value="Supported">Supported</option><option value="Refuted">Refuted</option><option value="Not Enough Evidence">Inconclusive</option><option value="Opinion">Opinion</option><option value="Non-Checkable">Not checkable</option></select></label>
-          <label><span>Saved</span><select value={caseAge} onChange={(event) => setCaseAge(event.target.value)}><option value="all">Any time</option><option value="7">Past 7 days</option><option value="30">Past 30 days</option><option value="90">Past 90 days</option></select></label>
+          <label><span>Saved</span><select value={caseAge} onChange={(event) => { setCaseAge(event.target.value); setAgeCutoffNow(Date.now()); }}><option value="all">Any time</option><option value="7">Past 7 days</option><option value="30">Past 30 days</option><option value="90">Past 90 days</option></select></label>
           <label><span>Tag</span><select value={caseTag} onChange={(event) => setCaseTag(event.target.value)}><option value="all">Any tag</option>{availableTags.map((tag) => <option value={tag} key={tag}>{tag}</option>)}</select></label>
           <span className="fl-case-search-count">{visibleCases.length} of {cases.length}</span>
           {hasCaseFilters && <button type="button" className="fl-case-search-clear" onClick={clearCaseFilters}>Clear</button>}

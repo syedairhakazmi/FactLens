@@ -1,5 +1,6 @@
 # the order the evidence sources are tried in for a claim: urdu text starts in the urdu corpus, english text in the english corpus,
-# every corpus is retried with deeper results when none decides, and wikipedia is the last resort
+# every corpus is retried with deeper results when none decides, and wikipedia is the last resort.
+# after the verdict, the evidence-conflicts pass re-reads the top passages for its explanatory panel; it never changes the verdict
 from app.api import main as api_main
 from app.coreference import resolver
 from app.retrieval.searcher import RetrievedPassage
@@ -33,13 +34,17 @@ def test_urdu_claim_goes_urdu_corpus_then_translated_then_english_then_retry_the
         "urdu corpus", "translated corpus", "english corpus",      # first pass, best passage only
         "urdu corpus", "translated corpus", "english corpus",      # retry, deeper
         "wikipedia",
+        "english corpus", "translated corpus", "urdu corpus",      # evidence-conflicts pass
     ]
     assert calls [0] [1] == 1 and calls [3] [1] == api_main.RETRY_TOP_K
 
 def test_english_claim_goes_english_corpus_then_translated_then_retry_then_wikipedia (monkeypatch):
     calls = _flow (monkeypatch, False, "")
     api_main.analyze_pipeline (api_main.AnalyzeRequest (text = "Paris is in France."))
-    assert [name for name, _ in calls] == ["english corpus", "translated corpus", "english corpus", "translated corpus", "wikipedia"]
+    assert [name for name, _ in calls] == [
+        "english corpus", "translated corpus", "english corpus", "translated corpus", "wikipedia",
+        "english corpus", "translated corpus",  # evidence-conflicts pass
+    ]
 
 def test_urdu_corpus_is_searched_with_the_claims_own_sentence (monkeypatch):
     seen = []
