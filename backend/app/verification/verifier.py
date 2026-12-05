@@ -2,6 +2,7 @@ import logging
 from app.concurrency import MODEL_LOCK, load_once
 import os
 import re
+import threading
 from dataclasses import dataclass
 from functools import lru_cache
 import numpy as np
@@ -65,14 +66,46 @@ def _get_relevance_model ():
         logger.warning ("could not load relevance model: %s", exc)
         return None
 
+# both models are deterministic (eval mode, no sampling), so a (claim, passage) pair always gets the same score. this cache
+# skips the model for a pair it has already scored in this process: repeated gates on one passage cost nothing, and running
+# the same text again (or the second mode of a comparison) reuses every score. bounded, the oldest entry is dropped first
+_SCORE_CACHE_LIMIT = 12000
+_SCORE_CACHE = {}
+_SCORE_CACHE_LOCK = threading.Lock ()
+
+def _cache_get (kind, model_id, pair):
+    with _SCORE_CACHE_LOCK:
+        return _SCORE_CACHE.get ((kind, model_id, pair))
+
+def _cache_put (kind, model_id, pair, value):
+    with _SCORE_CACHE_LOCK:
+        if len (_SCORE_CACHE) >= _SCORE_CACHE_LIMIT:
+            _SCORE_CACHE.pop (next (iter (_SCORE_CACHE)))
+        _SCORE_CACHE [(kind, model_id, pair)] = value
+
 def relevance_scores (claim_text, passages):
     # relevance of each passage to the claim (higher is more relevant), None when the model is unavailable
     model = _get_relevance_model ()
     if model is None or len (passages) == 0:
         return None
     try:
-        with MODEL_LOCK:
-            return np.array (model.predict ([(claim_text, passage) for passage in passages], batch_size = 16))
+        pairs = [(claim_text, passage) for passage in passages]
+        scores = [None] * len (pairs)
+        missing = []
+        for index, pair in enumerate (pairs):
+            cached = _cache_get ("relevance", id (model), pair)
+            if cached is None:
+                missing.append (index)
+            else:
+                scores [index] = cached
+        if len (missing) > 0:
+            with MODEL_LOCK:
+                raw_scores = np.asarray (model.predict ([pairs [index] for index in missing], batch_size = 16)).reshape (len (missing), -1)
+            for offset, index in enumerate (missing):
+                score = float (raw_scores [offset] [0])
+                scores [index] = score
+                _cache_put ("relevance", id (model), pairs [index], score)
+        return np.array (scores)
     except Exception as exc:
         logger.warning ("relevance inference exception: %s", exc)
         return None
@@ -94,11 +127,25 @@ def nli_probabilities (pairs):
     if model is None or len (pairs) == 0:
         return None
     try:
-        with MODEL_LOCK:
-            raw_scores = np.array (model.predict (pairs, batch_size = 16))
-        exponents = np.exp (raw_scores - np.max (raw_scores, axis = 1, keepdims = True))
-        probabilities = exponents / np.sum (exponents, axis = 1, keepdims = True)
-        return probabilities [:, _label_columns (model)]
+        results = [None] * len (pairs)
+        missing = []
+        for index, pair in enumerate (pairs):
+            cached = _cache_get ("nli", id (model), pair)
+            if cached is None:
+                missing.append (index)
+            else:
+                results [index] = cached
+        if len (missing) > 0:
+            with MODEL_LOCK:
+                raw_scores = np.array (model.predict ([pairs [index] for index in missing], batch_size = 16))
+            exponents = np.exp (raw_scores - np.max (raw_scores, axis = 1, keepdims = True))
+            probabilities = exponents / np.sum (exponents, axis = 1, keepdims = True)
+            columns = _label_columns (model)
+            for offset, index in enumerate (missing):
+                row = tuple (float (probabilities [offset] [column]) for column in columns)
+                results [index] = row
+                _cache_put ("nli", id (model), pairs [index], row)
+        return np.array (results)
     except Exception as exc:
         logger.warning ("nli inference exception: %s", exc)
         return None

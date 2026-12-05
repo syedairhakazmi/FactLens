@@ -90,6 +90,38 @@ factlens/
 
 ---
 
+## Hate speech: status
+
+Goal: label a text `hate`, `offensive` or `normal`, name the targeted group, and show the cue words, in English and Urdu.
+
+### Done so far
+
+- **Data prepared in one schema** (`id, text, label, target, lang, script, source, split`), in `backend/data/hate/` (kept out of git):
+
+  | File | Rows | Language | hate / offensive / normal | Splits |
+  |---|---|---|---|---|
+  | `hatexplain.jsonl` | 19,192 | English | 5,930 / 5,473 / 7,789 | train 15,350, val 1,922, test 1,920 |
+  | `hatecheck.jsonl` | 3,728 | English | 2,563 / 0 / 1,165 | test only (functional test suite) |
+  | `hs_urdu_clean.jsonl` | 7,770 | Urdu | 3,232 / 3,593 / 945 | train 6,210, val 783, test 777 |
+
+- **Scripts** (run from `backend/`):
+  - `scripts/prepare_hate_data.py` cleans and converts the raw datasets (HateXplain, HateCheck, Urdu, Roman Urdu / RUHSOLD) and prints a report.
+  - `scripts/check_dataset.py` finds exact and near-duplicate texts and near-duplicates with different labels.
+  - `scripts/make_bilingual.py` adds English and Urdu labels and target groups, and optionally machine translations. The original `text` is never changed.
+  - `scripts/view_translations.py` makes a translated file readable.
+- **API placeholder:** `_run_analysis` ends with a keyword check (`animals`, `vermin`, `subhuman`, ...). It returns the response shape the UI already uses (`classification`, `target`, `cues`, `reason`), so a model can replace it without touching the frontend.
+
+### Still to do
+
+1. Run the near-duplicate check on every file and resolve duplicates that have different labels, so train and test do not leak into each other.
+2. Have a native Urdu speaker check the Urdu target-group terms in `make_bilingual.py` and a sample of translations. Machine translations must not be used for evaluation unchecked.
+3. Roman Urdu data is not prepared yet (`prepare_hate_data.py` supports RUHSOLD, the raw files are not downloaded). The Roman Urdu sentences users type are currently only converted to English.
+4. Train a classifier: start with a multilingual transformer fine-tuned on the train splits (`hatexplain` + `hs_urdu_clean`), report macro-F1 per label and per language on the test splits.
+5. Evaluate on HateCheck (it tests specific cases such as negation, slurs quoted in a counter-statement, and group names without hate) and fix the weak functionalities.
+6. Find the targeted group (HateXplain and HateCheck carry a `target` column) and the cue words for the result card.
+7. Replace the keyword check in `_run_analysis` with the model, run it per sentence instead of on the whole text, and show the result in the case file.
+8. Add tests for the new module and a short section in the report on the datasets, labels, limits and the results from steps 4 and 5.
+
 ## Running locally
 
 ### Backend

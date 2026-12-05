@@ -41,6 +41,51 @@ def test_merging_never_exceeds_the_maximum_length ():
     items = [{"start": 0.0, "end": 0.9}, {"start": 1.0, "end": 30.0}]
     assert segmenter.merge_short (items, max_length = 25.0) == items
 
+def _tone (seconds, amplitude = 0.3):
+    t = np.arange (int (seconds * SR), dtype = np.float32) / SR
+    return (amplitude * np.sin (2 * np.pi * 220 * t)).astype (np.float32)
+
+def _silence (seconds):
+    return np.zeros (int (seconds * SR), dtype = np.float32)
+
+def _spoken_audio ():
+    return np.concatenate ([_silence (0.5), _tone (1.0), _silence (0.8), _tone (0.7), _silence (0.3)])
+
+def test_the_streaming_segmenter_returns_utterances_as_they_complete ():
+    audio = _spoken_audio ()
+    cutter = segmenter.StreamingSegmenter ()
+    found, step = [], int (0.1 * SR)
+    for start in range (0, len (audio), step):
+        found += cutter.feed (audio [start:start + step])
+    found += cutter.flush ()
+    assert len (found) == 2
+    assert found [0] ["start"] == pytest.approx (0.3, abs = 0.08) and found [0] ["end"] == pytest.approx (1.7, abs = 0.08)
+    assert found [1] ["start"] == pytest.approx (2.1, abs = 0.08) and found [1] ["end"] == pytest.approx (3.2, abs = 0.08)
+    assert len (found [0] ["audio"]) == pytest.approx ((found [0] ["end"] - found [0] ["start"]) * SR, abs = 2)
+
+def test_the_streaming_segmenter_does_not_depend_on_the_chunk_size ():
+    audio = _spoken_audio ()
+    whole = segmenter.StreamingSegmenter ()
+    first = whole.feed (audio) + whole.flush ()
+    pieces, step = [], int (0.037 * SR)
+    streamed = segmenter.StreamingSegmenter ()
+    for start in range (0, len (audio), step):
+        pieces += streamed.feed (audio [start:start + step])
+    pieces += streamed.flush ()
+    assert [(u ["start"], u ["end"]) for u in first] == [(u ["start"], u ["end"]) for u in pieces]
+
+def test_a_short_blip_is_not_an_utterance ():
+    cutter = segmenter.StreamingSegmenter ()
+    found = cutter.feed (np.concatenate ([_silence (0.5), _tone (0.1), _silence (1.0)])) + cutter.flush ()
+    assert found == []
+
+def test_a_long_stretch_is_cut_at_the_maximum_length ():
+    cutter = segmenter.StreamingSegmenter (max_utterance_s = 1.0)
+    found = cutter.feed (_tone (3.0)) + cutter.flush ()
+    assert len (found) >= 3 and all (u ["end"] - u ["start"] <= 1.05 for u in found)
+    # the pieces are contiguous: no audio is lost between two cuts
+    assert all (a ["end"] == b ["start"] for a, b in zip (found, found [1:]))
+
 # ------------------------------------------------------------------------------------------------ speech service
 
 class _Segment:
@@ -62,7 +107,7 @@ class _FakeModel:
     def transcribe (self, audio, **kwargs):
         if self.device == "cuda" and _FakeModel.gpu_fails_to_run:
             raise RuntimeError ("CUDA failed with error out of memory")
-        return [_Segment (" پیرس فرانس کا دارالحکومت ہے ", -0.1), _Segment ("", -2.0)], SimpleNamespace ()
+        return [_Segment (" پیرس فرانس کا دارالحکومت ہے ", -0.1), _Segment ("", -2.0)], SimpleNamespace (language = kwargs.get ("language") or "ur")
 
 @pytest.fixture
 def fake_whisper (monkeypatch):
@@ -100,9 +145,19 @@ def test_a_chosen_model_is_tried_first (fake_whisper, monkeypatch):
     assert asr.model_names () [0] == "small" and asr.get_model () [1] == "small"
 
 def test_transcribe_returns_text_and_confidence (fake_whisper):
-    result = asr.transcribe (np.zeros (SR, dtype = np.float32))
+    result = asr.transcribe (np.zeros (SR, dtype = np.float32), language = "ur")
     assert result ["text"] == "پیرس فرانس کا دارالحکومت ہے" and result ["model"] == "large-v3-turbo"
     assert result ["confidence"] == pytest.approx (0.9, abs = 0.01) and result ["uncertain"] is False
+    assert result ["language"] == "ur"
+
+def test_language_normalizes_and_auto_detects (fake_whisper):
+    assert asr.normalize_language ("English") == "en"
+    assert asr.normalize_language ("urd") == "ur"
+    assert asr.normalize_language ("auto") == "auto"
+    auto = asr.transcribe (np.zeros (SR, dtype = np.float32), language = "auto")
+    assert auto ["language"] == "ur"          # fake whisper reports ur when language is left to detect
+    english = asr.transcribe (np.zeros (SR, dtype = np.float32), language = "en")
+    assert english ["language"] == "en"
 
 def test_low_confidence_marks_a_transcript_uncertain (fake_whisper, monkeypatch):
     monkeypatch.setattr (_FakeModel, "transcribe", lambda self, audio, **kw: ([_Segment ("کتب شمالی", -1.2)], SimpleNamespace ()))
@@ -110,31 +165,75 @@ def test_low_confidence_marks_a_transcript_uncertain (fake_whisper, monkeypatch)
 
 # ------------------------------------------------------------------------------------------------ the checker runs in the live profile
 
-def test_check_text_runs_the_pipeline_in_the_live_profile (monkeypatch):
+def test_check_text_uses_one_corpus_lookup_not_the_full_pipeline (monkeypatch):
     seen = []
-    claim = SimpleNamespace (status = "Fact", resolved_text = None, text = "Paris is the capital of France.", text_ur = "پیرس فرانس کا دارالحکومت ہے۔",
-                             verdict = "Supported", verdict_ur = "تصدیق شدہ", confidence = 91, evidence = "Paris is the capital.", evidence_ur = None,
+    class Passage:
+        text = "Paris is the capital of France."
+        combined_score = 0.8
+        embedding_score = 0.7
+        bm25_score = 0.4
+        source = "FEVER"
+    def fake_retrieve (query, top_k = 2, **kwargs):
+        seen.append ((query, top_k))
+        return [Passage ()]
+    def fake_verify (claim_text, passage):
+        return SimpleNamespace (verdict = "Supported", confidence = 90, evidence_text = passage.text, evidence_source = "FEVER", reason = "ok")
+    monkeypatch.setattr (live, "_claim_units", lambda text: [
+        {"text": "Paris is the capital of France.", "status": "Fact", "reason": None},
+        {"text": "I think it is beautiful.", "status": "Opinion", "reason": "Opinion: not checked"},
+    ])
+    monkeypatch.setattr ("app.retrieval.searcher.retrieve", fake_retrieve)
+    monkeypatch.setattr ("app.verification.verifier.verify_claim", fake_verify)
+    monkeypatch.setattr ("app.verification.wikipedia_verifier.verify_with_wikipedia", lambda *args, **kwargs: (_ for _ in ()).throw (AssertionError ("wikipedia")))
+    monkeypatch.setattr (api_main, "analyze_pipeline", lambda request: (_ for _ in ()).throw (AssertionError ("full pipeline")))
+    checked = live.check_text ("Paris is the capital of France. I think it is beautiful.")
+    assert seen == [("Paris is the capital of France.", 4)]
+    assert [item ["status"] for item in checked ["claims"]] == ["Fact", "Opinion"]
+    assert checked ["claims"] [0] ["verdict"] == "Supported" and checked ["claims"] [0] ["wikipedia_checked"] is False
+    assert checked ["overall"] == "Supported"
+
+def test_an_undecided_corpus_claim_is_settled_with_wikipedia (monkeypatch):
+    monkeypatch.setattr (live, "_claim_units", lambda text: [{"text": "Paris is the capital of France.", "status": "Fact", "reason": None}])
+    monkeypatch.setattr ("app.retrieval.searcher.retrieve", lambda *args, **kwargs: [])
+    monkeypatch.setattr ("app.verification.verifier.verify_claim", lambda claim, passage: SimpleNamespace (
+        verdict = "Not Enough Evidence", confidence = 40, evidence_text = "none", evidence_source = "empty", reason = "none"))
+    def wiki (claim, top_k = 8):
+        return SimpleNamespace (verdict = "Supported", confidence = 88, evidence_text = "Paris is the capital of France.", evidence_source = "Wikipedia", reason = "wiki"), None
+    monkeypatch.setattr ("app.verification.wikipedia_verifier.verify_with_wikipedia", wiki)
+    checked = live.check_text ("Paris is the capital of France.")
+    assert checked ["claims"] [0] ["verdict"] == "Supported" and checked ["claims"] [0] ["wikipedia_checked"] is True
+    assert checked ["claims"] [0] ["source"] == "Wikipedia"
+
+def test_the_full_pipeline_still_runs_when_asked (monkeypatch):
+    seen = []
+    claim = SimpleNamespace (status = "Fact", resolved_text = None, text = "Paris is the capital of France.", text_ur = None,
+                             verdict = "Supported", verdict_ur = None, confidence = 91, evidence = "Paris is the capital.", evidence_ur = None,
                              source = "FEVER", reason = "ok", wikipedia_checked = False)
     def fake_analyze (request):
         seen.append ((request.text, llm_profile.current ()))
-        return SimpleNamespace (original_text_en = "Paris is the capital of France.", language = "ur",
+        return SimpleNamespace (original_text_en = "Paris is the capital of France.", language = "en",
                                 fact_check = SimpleNamespace (overall_verdict = "Supported", sub_claims = [claim]))
+    monkeypatch.setenv ("FACTLENS_LIVE_FULL_PIPELINE", "1")
     monkeypatch.setattr (api_main, "analyze_pipeline", fake_analyze)
-    checked = live.check_text ("پیرس فرانس کا دارالحکومت ہے۔")
-    assert seen == [("پیرس فرانس کا دارالحکومت ہے۔", "live")] and llm_profile.current () == "default"
-    assert checked ["translation"] == "Paris is the capital of France." and checked ["claims"] [0] ["verdict"] == "Supported"
+    checked = live.check_text ("Paris is the capital of France.")
+    assert seen == [("Paris is the capital of France.", "live")] and checked ["claims"] [0] ["verdict"] == "Supported"
 
 # ------------------------------------------------------------------------------------------------ the session
 
 def _fake_pipeline (monkeypatch, texts, checked = None, ranges = None):
     ranges = ranges or [(0.0, 2.0), (3.0, 5.0), (6.0, 8.0)]
-    monkeypatch.setattr (live, "load_audio", lambda path: np.zeros (10 * SR, dtype = np.float32))
+    monkeypatch.setattr (live, "media_info", lambda path: {"duration": 10.0})
     monkeypatch.setenv ("FACTLENS_LIVE_CHECK_WORKERS", "1")
     monkeypatch.setattr (live, "load_model", lambda: "fake model on the CPU")
     monkeypatch.setattr (live, "release_model", lambda: None)
-    monkeypatch.setattr (live, "split_speech", lambda audio: [{"start": a, "end": b, "audio": np.zeros (int ((b - a) * SR), dtype = np.float32)} for a, b in ranges])
+    def utterances (path, should_stop = None):
+        for a, b in ranges:
+            if should_stop is not None and should_stop ():
+                return
+            yield {"start": a, "end": b, "audio": np.zeros (int ((b - a) * SR), dtype = np.float32)}
+    monkeypatch.setattr (live, "audio_utterances", utterances)
     spoken = iter (texts)
-    monkeypatch.setattr (live, "transcribe", lambda audio: {"text": next (spoken), "confidence": 0.9, "uncertain": False, "model": "fake"})
+    monkeypatch.setattr (live, "transcribe", lambda audio, language = "auto": {"text": next (spoken), "confidence": 0.9, "uncertain": False, "model": "fake", "language": "ur" if language in ("ur", "auto") else language})
     calls = []
     def fake_check (text):
         calls.append (text)
@@ -149,6 +248,58 @@ def _fake_pipeline (monkeypatch, texts, checked = None, ranges = None):
 def _run (monkeypatch_session):
     monkeypatch_session.run ()
     return [event ["type"] for event in monkeypatch_session.events]
+
+def _fake_file_pipeline (monkeypatch, segments, checked = None):
+    monkeypatch.setattr (live, "media_info", lambda path: {"duration": 10.0})
+    monkeypatch.setenv ("FACTLENS_LIVE_CHECK_WORKERS", "1")
+    monkeypatch.setattr (live, "load_model", lambda: "fake model on the CPU")
+    monkeypatch.setattr (live, "release_model", lambda: None)
+    monkeypatch.setattr (live, "audio_samples", lambda path, should_stop = None: np.zeros (10 * SR, dtype = np.float32))
+    monkeypatch.setattr (live, "transcribe_all", lambda audio, language = "auto": {"language": "en", "model": "fake", "segments": segments})
+    calls = []
+    def fake_check (text):
+        calls.append (text)
+        if checked:
+            return checked (text)
+        return {"translation": "English of " + text, "language": "en", "overall": "Supported",
+                "claims": [{"status": "Fact", "claim": text, "verdict": "Supported", "confidence": 90,
+                            "evidence": "evidence", "source": "Wikipedia", "reason": "ok", "wikipedia_checked": True}]}
+    monkeypatch.setattr (live, "check_text", fake_check)
+    return calls
+
+def _segments (*items):
+    return [{"start": start, "end": end, "text": text, "confidence": 0.9, "uncertain": False} for start, end, text in items]
+
+def test_file_mode_transcribes_the_whole_video_before_checking (monkeypatch):
+    segments = _segments ((0.0, 2.0, "Water boils at 100 degrees Celsius."), (3.0, 5.0, "The capital of France is Paris."))
+    calls = _fake_file_pipeline (monkeypatch, segments)
+    session = live.LiveSession ("f1", "x.mp4", mode = "file")
+    session.run ()
+    kinds = [e ["type"] for e in session.events]
+    assert "hearing" not in kinds                              # no live pause-by-pause rows in file mode
+    transcripts = [e for e in session.events if e ["type"] == "transcript"]
+    assert [e ["text"] for e in transcripts] == [item ["text"] for item in segments]
+    # every sentence is transcribed before the first check starts: the page gets the finished text at once
+    first_claim = kinds.index ("claim")
+    last_transcript = max (n for n, kind in enumerate (kinds) if kind == "transcript")
+    assert last_transcript < first_claim and kinds.count ("transcript") == 2
+    assert calls == [item ["text"] for item in segments] and session.info () ["mode"] == "file"
+    progress = [e for e in session.events if e ["type"] == "progress"]
+    assert [e ["total"] for e in progress] == [2, 2] and session.events [-1] ["type"] == "done"
+    assert session.events [-1] ["utterances"] == 2
+
+def test_a_segment_cut_mid_sentence_is_joined_to_the_next (monkeypatch):
+    segments = _segments (
+        (0.0, 5.0, "Did you know Antarctica is the coldest continent and its ice sheet contains about 70% of"),
+        (5.0, 9.0, "the world's fresh water?"),
+    )
+    calls = _fake_file_pipeline (monkeypatch, segments)
+    session = live.LiveSession ("f2", "x.mp4", mode = "file")
+    session.run ()
+    transcripts = [e for e in session.events if e ["type"] == "transcript"]
+    assert len (transcripts) == 1 and transcripts [0] ["t1"] == 9.0
+    assert "70% of the world's fresh water?" in transcripts [0] ["text"]
+    assert calls == [transcripts [0] ["text"]]
 
 def test_a_session_reports_transcripts_claims_and_the_end (monkeypatch):
     calls = _fake_pipeline (monkeypatch, ["ایک", "دو", "تین"])
@@ -191,11 +342,11 @@ def test_an_empty_transcript_is_reported_but_not_checked (monkeypatch):
 def test_a_failed_recognition_or_check_does_not_stop_the_session (monkeypatch):
     _fake_pipeline (monkeypatch, ["ایک", "تین"], ranges = [(0.0, 2.0), (3.0, 5.0), (6.0, 8.0)])
     texts = iter (["ایک", None, "تین"])
-    def flaky (audio):
+    def flaky (audio, language = "auto"):
         text = next (texts)
         if text is None:
             raise RuntimeError ("decoder hiccup")
-        return {"text": text, "confidence": 0.9, "uncertain": False, "model": "fake"}
+        return {"text": text, "confidence": 0.9, "uncertain": False, "model": "fake", "language": "ur"}
     monkeypatch.setattr (live, "transcribe", flaky)
     session = live.LiveSession ("s5", "x.mp4")
     session.run ()
@@ -215,7 +366,7 @@ def test_a_failing_checker_is_reported_per_utterance (monkeypatch):
 def test_unreadable_media_is_a_fatal_error (monkeypatch):
     def broken (path):
         raise RuntimeError ("no audio stream")
-    monkeypatch.setattr (live, "load_audio", broken)
+    monkeypatch.setattr (live, "media_info", broken)
     session = live.LiveSession ("s7", "x.mp4")
     session.run ()
     assert session.status == "error" and session.finished and session.events [-1] ["fatal"] is True
@@ -224,9 +375,9 @@ def test_cancel_stops_between_utterances (monkeypatch):
     _fake_pipeline (monkeypatch, ["ایک", "دو", "تین"])
     session = live.LiveSession ("s8", "x.mp4")
     original = live.transcribe
-    def cancelling (audio):
+    def cancelling (audio, language = "auto"):
         session.cancel ()
-        return original (audio)
+        return original (audio, language = language)
     monkeypatch.setattr (live, "transcribe", cancelling)
     session.run ()
     assert session.status == "cancelled" and [e ["type"] for e in session.events].count ("transcript") == 1 and session.events [-1] ["stage"] == "cancelled"
@@ -244,6 +395,13 @@ def test_only_one_session_runs_at_a_time (monkeypatch):
     with pytest.raises (live.Busy):
         live.create_session ("b.mp4")
     first.finished = True
+    assert live.create_session ("b.mp4").name == "b.mp4"
+
+def test_stopping_a_session_frees_the_slot_immediately (monkeypatch):
+    monkeypatch.setattr (live, "SESSIONS", {})
+    first = live.create_session ("a.mp4")
+    first.cancel ()
+    assert first.running is False
     assert live.create_session ("b.mp4").name == "b.mp4"
 
 def test_finished_sessions_are_not_kept_forever (monkeypatch):
@@ -303,12 +461,22 @@ def test_upload_size_limit (api, monkeypatch):
 
 def test_a_second_session_is_refused_while_one_runs (api, monkeypatch):
     gate = threading.Event ()
-    monkeypatch.setattr (live, "load_audio", lambda path: (gate.wait (5), np.zeros (SR, dtype = np.float32)) [1])
+    monkeypatch.setattr (live, "media_info", lambda path: (gate.wait (5), {"duration": 1.0}) [1])
     first = client.post ("/api/live/sessions?filename=a.mp4", content = b"x")
     assert first.status_code == 200
     assert client.post ("/api/live/sessions?filename=b.mp4", content = b"x").status_code == 409
     gate.set ()
     _events (first.json () ["session_id"])
+
+def test_stopping_a_session_lets_another_start (api, monkeypatch):
+    gate = threading.Event ()
+    monkeypatch.setattr (live, "media_info", lambda path: (gate.wait (5), {"duration": 1.0}) [1])
+    first = client.post ("/api/live/sessions?filename=a.mp4", content = b"x")
+    assert first.status_code == 200
+    assert client.delete ("/api/live/sessions/" + first.json () ["session_id"]).status_code == 200
+    second = client.post ("/api/live/sessions?filename=b.mp4", content = b"x")
+    assert second.status_code == 200
+    gate.set ()
 
 def test_local_files_must_be_media_inside_the_media_folder (api):
     media = api / "media"
@@ -329,7 +497,7 @@ def test_unknown_sessions_are_404 (api):
 
 def test_status_and_stop (api, monkeypatch):
     gate = threading.Event ()
-    monkeypatch.setattr (live, "load_audio", lambda path: (gate.wait (5), np.zeros (SR, dtype = np.float32)) [1])
+    monkeypatch.setattr (live, "media_info", lambda path: (gate.wait (5), {"duration": 1.0}) [1])
     session_id = client.post ("/api/live/sessions?filename=a.mp4", content = b"x").json () ["session_id"]
     assert client.get ("/api/live/sessions/" + session_id).json () ["finished"] is False
     client.delete ("/api/live/sessions/" + session_id)
@@ -348,7 +516,7 @@ def test_progress_messages_come_before_the_results (monkeypatch):
     assert stages.count ("transcribing") == 3 and stages.count ("checking") == 3
     first_transcript = next (n for n, e in enumerate (session.events) if e ["type"] == "transcript")
     assert next (n for n, e in enumerate (session.events) if e.get ("stage") == "transcribing") < first_transcript
-    assert any (e.get ("message", "").startswith ("Transcribing sentence 1 of 3") for e in session.events)
+    assert any (e.get ("message", "").startswith ("Transcribing sentence 1") for e in session.events)
 
 def test_a_missing_speech_model_is_reported_at_the_start (monkeypatch):
     _fake_pipeline (monkeypatch, ["ایک"], ranges = [(0.0, 2.0)])
@@ -362,8 +530,14 @@ def test_a_missing_speech_model_is_reported_at_the_start (monkeypatch):
 
 # ------------------------------------------------------------------------------------------------ GPU or CPU for the speech model
 
-def test_the_gpu_is_used_when_there_is_one (fake_whisper, monkeypatch):
+def test_auto_leaves_the_gpu_for_fact_checking (fake_whisper, monkeypatch):
     monkeypatch.setattr (asr, "_cuda_available", lambda: True)
+    asr.get_model ()
+    assert fake_whisper.calls [0] [1] ["device"] == "cpu" and asr.describe () == "large-v3-turbo on the CPU"
+
+def test_the_gpu_is_used_when_asked (fake_whisper, monkeypatch):
+    monkeypatch.setattr (asr, "_cuda_available", lambda: True)
+    monkeypatch.setenv ("FACTLENS_LIVE_ASR_DEVICE", "gpu")
     asr.get_model ()
     name, kwargs = fake_whisper.calls [0]
     assert kwargs ["device"] == "cuda" and kwargs ["compute_type"] == "int8_float16" and asr.describe () == "large-v3-turbo on the GPU"
@@ -376,12 +550,14 @@ def test_the_cpu_can_be_forced (fake_whisper, monkeypatch):
 
 def test_a_gpu_that_cannot_load_the_model_falls_back_to_the_cpu (fake_whisper, monkeypatch):
     monkeypatch.setattr (asr, "_cuda_available", lambda: True)
+    monkeypatch.setenv ("FACTLENS_LIVE_ASR_DEVICE", "gpu")
     fake_whisper.gpu_fails_to_load = True
     asr.get_model ()
     assert asr.describe () == "large-v3-turbo on the CPU"
 
 def test_a_gpu_error_in_the_middle_of_transcribing_continues_on_the_cpu (fake_whisper, monkeypatch):
     monkeypatch.setattr (asr, "_cuda_available", lambda: True)
+    monkeypatch.setenv ("FACTLENS_LIVE_ASR_DEVICE", "gpu")
     fake_whisper.gpu_fails_to_run = True
     result = asr.transcribe (np.zeros (SR, dtype = np.float32))
     assert result ["text"] == "پیرس فرانس کا دارالحکومت ہے" and asr.describe () == "large-v3-turbo on the CPU"
@@ -389,12 +565,14 @@ def test_a_gpu_error_in_the_middle_of_transcribing_continues_on_the_cpu (fake_wh
 
 def test_a_missing_model_is_not_mistaken_for_a_gpu_error (fake_whisper, monkeypatch):
     monkeypatch.setattr (asr, "_cuda_available", lambda: True)
+    monkeypatch.setenv ("FACTLENS_LIVE_ASR_DEVICE", "gpu")
     fake_whisper.missing = {"large-v3-turbo", "small", "base"}
     with pytest.raises (asr.NoModel):
         asr.transcribe (np.zeros (SR, dtype = np.float32))
 
 def test_the_gpu_model_is_freed_after_use_but_a_cpu_model_stays (fake_whisper, monkeypatch):
     monkeypatch.setattr (asr, "_cuda_available", lambda: True)
+    monkeypatch.setenv ("FACTLENS_LIVE_ASR_DEVICE", "gpu")
     asr.get_model ()
     assert asr.release_gpu_model () is True and asr.device_in_use () is None
     monkeypatch.setenv ("FACTLENS_LIVE_ASR_DEVICE", "cpu")
@@ -403,9 +581,10 @@ def test_the_gpu_model_is_freed_after_use_but_a_cpu_model_stays (fake_whisper, m
 
 def test_startup_preload_loads_a_cpu_model_only (fake_whisper, monkeypatch):
     monkeypatch.setattr (asr, "_cuda_available", lambda: True)
+    monkeypatch.setenv ("FACTLENS_LIVE_ASR_DEVICE", "gpu")
     asr.preload ()
-    assert fake_whisper.calls == []                          # nothing is kept on the GPU for nothing
-    monkeypatch.setattr (asr, "_cuda_available", lambda: False)
+    assert fake_whisper.calls == []                          # a GPU speech model is not kept loaded
+    monkeypatch.setenv ("FACTLENS_LIVE_ASR_DEVICE", "cpu")
     asr.preload ()
     assert len (fake_whisper.calls) == 1
 
@@ -422,7 +601,7 @@ def test_the_speech_model_is_freed_even_when_the_session_fails (monkeypatch):
     _fake_pipeline (monkeypatch, ["ایک"], ranges = [(0.0, 2.0)])
     released = []
     monkeypatch.setattr (live, "release_model", lambda: released.append (1))
-    monkeypatch.setattr (live, "split_speech", lambda audio: (_ for _ in ()).throw (RuntimeError ("vad failed")))
+    monkeypatch.setattr (live, "audio_utterances", lambda path, should_stop = None: (_ for _ in ()).throw (RuntimeError ("vad failed")))
     session = live.LiveSession ("g2", "x.mp4")
     session.run ()
     assert session.status == "error" and released == [1]
@@ -491,6 +670,27 @@ def test_each_progress_event_says_how_long_the_check_took (monkeypatch):
     session.run ()
     assert [e for e in session.events if e ["type"] == "progress"] [0] ["seconds"] >= 0.1
 
+def test_a_check_starts_while_the_next_sentence_is_still_being_transcribed (monkeypatch):
+    _fake_pipeline (monkeypatch, ["ایک", "دو"], ranges = [(0.0, 1.0), (2.0, 3.0)])
+    checking = threading.Event ()
+    spoken = {"count": 0}
+    def transcriber (audio, language = "auto"):
+        spoken ["count"] += 1
+        if spoken ["count"] == 2:
+            # the first sentence's check must already be running: this is the overlap the streaming session promises
+            assert checking.wait (2.0), "no check had started before the second sentence was transcribed"
+        return {"text": "جملہ " + str (spoken ["count"]), "confidence": 0.9, "uncertain": False, "model": "fake", "language": "ur"}
+    def checker (text):
+        checking.set ()
+        time.sleep (0.2)
+        return {"translation": "t", "language": "ur", "overall": "Supported",
+                "claims": [{"status": "Fact", "claim": text, "verdict": "Supported"}]}
+    monkeypatch.setattr (live, "transcribe", transcriber)
+    monkeypatch.setattr (live, "check_text", checker)
+    session = live.LiveSession ("o1", "x.mp4")
+    session.run ()
+    assert session.status == "done" and [e ["type"] for e in session.events].count ("claim") == 2
+
 # ------------------------------------------------------------------------------------------------ the live profile skips work its page never shows
 
 def test_the_live_profile_skips_display_translation_and_other_readings (monkeypatch):
@@ -524,6 +724,11 @@ def _urdu_pipeline (monkeypatch, english):
 
 def test_a_live_request_makes_no_display_translation_calls (monkeypatch):
     calls = _urdu_pipeline (monkeypatch, "Paris is in France and Berlin is in Germany.")
+    # one english sentence with two claims and no matching urdu clause: the normal checker must render each claim in urdu for display.
+    # the rule-based decomposer is used so the test does not depend on the hosted claim model's output
+    monkeypatch.setenv ("FACTLENS_CLAIM_LLM", "0")
+    monkeypatch.setattr (api_main, "decompose", lambda text: ["Paris is in France.", "Berlin is in Germany."])
+    monkeypatch.setattr (api_main, "urdu_claim_texts", lambda *args, **kwargs: [None, None])
     api_main.analyze_pipeline (api_main.AnalyzeRequest (text = "پیرس فرانس میں ہے اور برلن جرمنی میں ہے۔"))
     assert calls ["display"] > 0                         # the normal checker translates each claim back into Urdu
     calls ["display"] = 0

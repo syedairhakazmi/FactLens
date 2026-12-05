@@ -30,6 +30,9 @@ class ClassifiedSentence:
     reason: str
     subjectivity_score: float | None = None
     category: str = "Fact"
+    # the checkable text is a first-person hedge removed ("I think X" -> "X"); the original sentence stays for display
+    hedge_stripped: bool = False
+    raw_text: str | None = None
 
 @load_once
 def _get_nlp ():
@@ -133,13 +136,41 @@ def _rule_precheck (sentence):
             category = "Non-Checkable",
         )
 
-    # quick check for first person opinion phrases
+    # quick check for first person opinion phrases: the hedge frames a statement, so what remains is judged on its own.
+    # a factual remainder is verified as the fact; only a subjective one stays an opinion
     for opener in _SUBJECTIVE_OPENERS:
         if lowered.startswith (opener):
+            remainder = trimmed [len (opener):].lstrip (" ,;:-").strip ()
+            if remainder.lower ().startswith ("that "):
+                remainder = remainder [5:].strip ()
+            if len (remainder) == 0:
+                return ClassifiedSentence (
+                    text = sentence,
+                    is_checkable = False,
+                    reason = f"Opens with first-person subjective framing ('{opener}')",
+                    category = "Opinion",
+                )
+            doc_left = _get_nlp () (remainder)
+            words_left = remainder.translate (str.maketrans ("", "", string.punctuation)).split ()
+            has_subject_left = any ("subj" in token.dep_ for token in doc_left)
+            has_predicate_left = any (token.pos_ in ("VERB", "AUX") for token in doc_left)
+            has_content_left = any (token.pos_ in ("NOUN", "PROPN", "VERB", "ADJ", "NUM") for token in doc_left)
+            subjective_word = next ((token.text.lower () for token in doc_left if token.text.lower () in _SUBJECTIVE_ADJECTIVES), None)
+            if (subjective_word is None and not remainder.endswith ("?") and len (words_left) >= 3
+                    and has_subject_left and has_predicate_left and has_content_left):
+                return ClassifiedSentence (
+                    text = remainder,
+                    is_checkable = True,
+                    reason = f"First-person hedge ('{opener}') removed: the remaining statement is a factual claim",
+                    category = "Fact",
+                    hedge_stripped = True,
+                    raw_text = sentence,
+                )
             return ClassifiedSentence (
                 text = sentence,
                 is_checkable = False,
-                reason = f"Opens with first-person subjective framing ('{opener}')",
+                reason = f"Opens with first-person subjective framing ('{opener}')"
+                         + (f" and stays subjective ('{subjective_word}')" if subjective_word else ""),
                 category = "Opinion",
             )
 

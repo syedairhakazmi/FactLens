@@ -125,6 +125,8 @@ def _decided (verdict):
     return result, object (), False
 
 def test_other_readings_run_at_the_same_time_and_keep_their_order (monkeypatch):
+    # the readings only overlap when more than one claim worker is configured (the code default is one)
+    monkeypatch.setenv ("FACTLENS_CLAIM_WORKERS", "4")
     monkeypatch.setattr (api_main, "translate_ur_to_en_alternatives", lambda text, count: ["Reading one.", "Reading two."])
     running, peak, lock = [0], [0], threading.Lock ()
     def chain (claim):

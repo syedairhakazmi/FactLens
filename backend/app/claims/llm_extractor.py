@@ -69,8 +69,16 @@ HOSTED = {
 OPENROUTER_URL = HOSTED ["openrouter"] ["url"]
 GROQ_URL = HOSTED ["groq"] ["url"]
 DEFAULT_TIMEOUT = 20.0
-# qwen3.x models may think before answering; the thinking needs room or the json list is cut off
-HOSTED_MAX_TOKENS = 1024
+# qwen3.x models may think before answering; the thinking needs room or the json list is cut off. the answer limit is also
+# counted against groq's output-tokens-per-minute budget, and a request above the whole budget is refused outright (the
+# free on-demand tier allows 1000 per minute, so 1024 always failed with a 429). FACTLENS_CLAIM_LLM_MAX_TOKENS changes it
+HOSTED_MAX_TOKENS = 900
+
+def _hosted_max_tokens ():
+    try:
+        return max (64, int (os.environ.get ("FACTLENS_CLAIM_LLM_MAX_TOKENS", HOSTED_MAX_TOKENS)))
+    except ValueError:
+        return HOSTED_MAX_TOKENS
 
 _THINKING = re.compile (r"<think>.*?(</think>|$)", re.S)
 
@@ -135,7 +143,7 @@ def ask_hosted_messages (name, messages, what = "claim model", model = None, max
     payload = {
         "model": model or os.environ.get ("FACTLENS_CLAIM_LLM_MODEL", config ["model"]),
         "messages": messages,
-        "max_tokens": max_tokens or HOSTED_MAX_TOKENS,
+        "max_tokens": max_tokens or _hosted_max_tokens (),
         "temperature": 0,
         **config ["extra"],
     }
@@ -275,6 +283,43 @@ def assign_to_sentences (claims, sentences):
         claim_vectors = embedder.encode (list (claims), normalize_embeddings = True)
         sentence_vectors = embedder.encode (list (sentences), normalize_embeddings = True)
     similarity = np.asarray (claim_vectors) @ np.asarray (sentence_vectors).T
-    for claim, row in zip (claims, similarity):
-        grouped [int (np.argmax (row))].append (claim)
+    # meaning alone sends "Pakistan is a Muslim-majority country" to any sentence about Pakistan; the share of the claim's words that
+    # the sentence really contains settles it for the sentence it was cut from
+    def content_words (text):
+        return {word for word in re.findall (r"\w+", text.casefold ()) if len (word) > 3}
+    sentence_words = [content_words (sentence) for sentence in sentences]
+    word_share = np.zeros_like (similarity)
+    for row, claim in enumerate (claims):
+        words = content_words (claim)
+        if len (words) == 0:
+            continue
+        for column, other in enumerate (sentence_words):
+            word_share [row, column] = len (words & other) / len (words)
+    similarity = similarity + word_share
+    # the model writes claims in reading order. when the best sentence already has a claim and a later sentence holds just
+    # as much of the claim's words (and scores almost the same), the later sentence is where it was written: in
+    # "donald trump is prime minister of china. or is he president of america" the second claim belongs to the second
+    # sentence, not a copy of the first
+    NEAR_TIE = 0.1
+    for row, claim in enumerate (claims):
+        best = int (np.argmax (similarity [row]))
+        choice = best
+        if grouped [best]:
+            for column in range (best + 1, len (sentences)):
+                if (not grouped [column] and word_share [row, column] >= word_share [row, best]
+                        and similarity [row, column] >= similarity [row, best] - NEAR_TIE):
+                    choice = column
+                    break
+            if choice == best:
+                # the claim is worded like the taken sentence but names something that only a later sentence mentions:
+                # "paris is in france? or is it in japan no i think it is in asia" makes "Paris is in Japan." look like
+                # the first sentence, yet "japan" is a word of the second. that later sentence holds the claim
+                words = content_words (claim)
+                for column in range (best + 1, len (sentences)):
+                    if grouped [column] or word_share [row, column] < word_share [row, best]:
+                        continue
+                    if (words & sentence_words [column]) - sentence_words [best]:
+                        choice = column
+                        break
+        grouped [choice].append (claim)
     return grouped

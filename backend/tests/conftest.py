@@ -17,3 +17,13 @@ def claim_model_off_by_default (monkeypatch):
     monkeypatch.delenv ("OPENROUTER_API_KEY_LIVE", raising = False)
     monkeypatch.delenv ("FACTLENS_LIVE_CLAIM_LLM", raising = False)
     monkeypatch.delenv ("FACTLENS_CLAIM_LLM_BACKEND", raising = False)
+
+@pytest.fixture (autouse = True)
+def clear_analysis_result_cache ():
+    # /api/analyze keeps a finished result per input text (the comparison view reuses it); tests must not see another test's entry
+    from app.api import main as api_main
+    with api_main._CACHED_RESULTS_LOCK:
+        api_main._CACHED_RESULTS.clear ()
+    yield
+    with api_main._CACHED_RESULTS_LOCK:
+        api_main._CACHED_RESULTS.clear ()

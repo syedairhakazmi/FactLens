@@ -1,7 +1,8 @@
 """HTTP endpoints of the live module (mounted by app/api/main.py)
 
-POST   /api/live/sessions?filename=x.mp4     the video file as the raw request body: saved under live_media/, a session starts
-POST   /api/live/sessions/local              {"path": "Video Project 5.mp4"}: a video that is already on disk (see media_dir ())
+POST   /api/live/sessions?filename=x.mp4&mode=file   the video file as the raw request body: saved under live_media/, a session starts
+POST   /api/live/sessions/local              {"path": "Video Project 5.mp4", "mode": "file"}: a video that is already on disk (see media_dir ())
+                                             mode=file processes the whole video before showing results; mode=stream follows the audio as it is read (default)
 GET    /api/live/sessions/{id}               status
 GET    /api/live/sessions/{id}/events?after=N  Server-Sent Events from event N on (the browser's EventSource reconnects with Last-Event-ID)
 DELETE /api/live/sessions/{id}               stop
@@ -40,16 +41,18 @@ def _media_extension (name):
         raise HTTPException (status_code = 400, detail = "Only audio and video files are accepted (" + ", ".join (sorted (MEDIA_EXTENSIONS)) + ").")
     return extension
 
-def _start (path, name):
+def _start (path, name, language = "auto", mode = "stream"):
+    if mode not in ("file", "stream"):
+        raise HTTPException (status_code = 400, detail = "mode must be 'file' (whole video in the backend) or 'stream' (live audio).")
     try:
-        session = live.create_session (path, name)
+        session = live.create_session (path, name, language = language, mode = mode)
     except live.Busy as exc:
         raise HTTPException (status_code = 409, detail = str (exc))
     session.start ()
     return session.info ()
 
 @router.post ("/sessions")
-async def create_from_upload (request: Request, filename: str = "video.mp4"):
+async def create_from_upload (request: Request, filename: str = "video.mp4", language: str = "auto", mode: str = "stream"):
     safe = re.sub (r"[^\w.\- ]", "_", os.path.basename (filename)) or "video.mp4"
     _media_extension (safe)
     folder = os.path.join (UPLOAD_DIR, uuid.uuid4 ().hex [:10])
@@ -67,10 +70,12 @@ async def create_from_upload (request: Request, filename: str = "video.mp4"):
     if size == 0:
         os.remove (path)
         raise HTTPException (status_code = 400, detail = "The request body is empty: send the video file as the body.")
-    return _start (path, safe)
+    return _start (path, safe, language = language, mode = mode)
 
 class LocalRequest (BaseModel):
     path: str
+    language: str = "auto"
+    mode: str = "stream"
 
 @router.post ("/sessions/local")
 def create_from_local_file (payload: LocalRequest):
@@ -81,7 +86,7 @@ def create_from_local_file (payload: LocalRequest):
     _media_extension (full)
     if not os.path.isfile (full):
         raise HTTPException (status_code = 404, detail = "File not found: " + payload.path)
-    return _start (full, os.path.basename (full))
+    return _start (full, os.path.basename (full), language = payload.language, mode = payload.mode)
 
 def _session_or_404 (session_id):
     session = live.get_session (session_id)

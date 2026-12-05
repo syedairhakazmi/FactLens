@@ -11,11 +11,12 @@ import threading
 
 MODEL_LOCK = threading.RLock ()
 
-DEFAULT_CLAIM_WORKERS = 3
+DEFAULT_CLAIM_WORKERS = 1
 
 def claim_workers ():
-    # claims checked at the same time. each claim already runs up to ~5 wikipedia searches at once, so the default stays
-    # small to be polite to wikipedia. FACTLENS_CLAIM_WORKERS=1 checks one claim after another
+    # claims checked at the same time. the default is one: claim 1 is finished (verdict and all) before claim 2 starts, which is
+    # also what the case file shows. the models take turns behind MODEL_LOCK anyway, so on a cpu several workers mostly slow
+    # every claim down; FACTLENS_CLAIM_WORKERS=3 overlaps the wikipedia waits of several claims
     try:
         return max (1, int (os.environ.get ("FACTLENS_CLAIM_WORKERS", DEFAULT_CLAIM_WORKERS)))
     except ValueError:

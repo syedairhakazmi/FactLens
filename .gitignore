@@ -26,6 +26,10 @@ datasets_cache/
 frontend/node_modules/
 frontend/dist/
 
+# hate speech data prep: raw downloads and the prepared files stay local
+backend/data/raw/
+backend/data/hate/
+
 # Archives
 *.zip
 
