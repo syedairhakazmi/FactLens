@@ -1,0 +1,803 @@
+================================================================================
+  FactLens Test Battery Runner
+================================================================================
+
+  [  1/398] PASS   | true           | Supported            | The Eiffel Tower is located in Paris.                       
+  [  2/398] PASS   | true           | Supported            | Water boils at 100 degrees Celsius at sea level.            
+  [  3/398] PASS   | true           | Supported            | The Earth orbits the Sun.                                   
+  [  4/398] PASS   | true           | Supported            | Barack Obama was the 44th President of the United States.   
+  [  5/398] PASS   | true           | Supported            | Albert Einstein developed the theory of relativity.         
+  [  6/398] PASS   | true           | Supported            | The Great Wall of China is located in China.                
+  [  7/398] PASS   | true           | Supported            | Mount Everest is the highest mountain above sea level.      
+  [  8/398] PASS   | true           | Supported            | The capital of France is Paris.                             
+  [  9/398] PASS   | true           | Supported            | Tokyo is the capital of Japan.                              
+  [ 10/398] PASS   | true           | Supported            | William Shakespeare wrote Hamlet.                           
+  [ 11/398] PASS   | true           | Supported            | DNA carries genetic information.                            
+  [ 12/398] PASS   | true           | Supported            | The human heart has four chambers.                          
+  [ 13/398] PASS   | true           | Supported            | Photosynthesis produces oxygen.                             
+  [ 14/398] PASS   | true           | Supported            | The chemical symbol for gold is Au.                         
+  [ 15/398] PASS   | true           | Supported            | Humans have 46 chromosomes.                                 
+  [ 16/398] PASS   | true           | Supported            | The Pacific Ocean is the largest ocean on Earth.            
+  [ 17/398] PASS   | true           | Supported            | Jupiter is the largest planet in the Solar System.          
+  [ 18/398] PASS   | true           | Supported            | The Moon orbits the Earth.                                  
+  [ 19/398] PASS   | true           | Supported            | Leonardo da Vinci painted the Mona Lisa.                    
+  [ 20/398] PASS   | true           | Supported            | Alexander Graham Bell is credited with inventing the telepho
+  [ 21/398] PASS   | true           | Supported            | Cairo is the capital of Egypt.                              
+  [ 22/398] PASS   | true           | Supported            | Marie Curie won a Nobel Prize.                              
+  [ 23/398] WARN   | true           | Not Enough Evidence  | Sound travels faster in water than in air.                   <<< WARN
+           -> True claim got NEI (coverage gap)
+  [ 24/398] PASS   | true           | Supported            | The speed of light is approximately 300,000 kilometres per s
+  [ 25/398] PASS   | true           | Supported            | Penguins are flightless birds.                              
+  [ 26/398] PASS   | false          | Refuted              | The Eiffel Tower is located in London.                      
+  [ 27/398] PASS   | false          | Refuted              | Water boils at 50 degrees Celsius at sea level.             
+  [ 28/398] PASS   | false          | Refuted              | The Sun orbits the Earth.                                   
+  [ 29/398] PASS   | false          | Refuted              | Barack Obama was the 10th President of the United States.   
+  [ 30/398] PASS   | false          | Refuted              | Albert Einstein invented the telephone.                     
+  [ 31/398] PASS   | false          | Refuted              | The Great Wall of China is located in Brazil.               
+  [ 32/398] PASS   | false          | Refuted              | Mount Everest is located in Australia.                      
+  [ 33/398] PASS   | false          | Refuted              | The capital of France is Berlin.                            
+  [ 34/398] PASS   | false          | Refuted              | William Shakespeare wrote The Odyssey.                      
+  [ 35/398] PASS   | false          | Refuted              | The human heart has two chambers.                           
+  [ 36/398] PASS   | false          | Refuted              | Photosynthesis produces methane.                            
+  [ 37/398] PASS   | false          | Refuted              | The chemical symbol for gold is Ag.                         
+  [ 38/398] PASS   | false          | Refuted              | Humans have 48 chromosomes.                                 
+  [ 39/398] PASS   | false          | Refuted              | The Atlantic Ocean is the largest ocean on Earth.           
+  [ 40/398] PASS   | false          | Refuted              | Mars is the largest planet in the Solar System.             
+  [ 41/398] WARN   | false          | Not Applicable       | The Moon is made of cheese.                                  <<< WARN
+           -> False claim wrongly classified as opinion
+  [ 42/398] PASS   | false          | Refuted              | Leonardo da Vinci painted The Starry Night.                 
+  [ 43/398] PASS   | false          | Refuted              | Cairo is the capital of Turkey.                             
+  [ 44/398] PASS   | false          | Refuted              | Marie Curie won an Olympic gold medal.                      
+  [ 45/398] PASS   | false          | Refuted              | The speed of light is approximately 300 kilometres per secon
+  [ 46/398] WARN   | false          | Not Enough Evidence  | Penguins can fly long distances.                             <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [ 47/398] WARN   | false          | Not Enough Evidence  | Sound travels faster in air than in water.                   <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [ 48/398] PASS   | true           | Supported            | World War II ended in 1945.                                 
+  [ 49/398] PASS   | true           | Supported            | World War I began in 1914.                                  
+  [ 50/398] PASS   | true           | Supported            | Apollo 11 landed on the Moon in 1969.                       
+  [ 51/398] WARN   | true           | Not Applicable       | The Titanic sank in 1912.                                    <<< WARN
+           -> True claim wrongly classified as opinion
+  [ 52/398] PASS   | true           | Supported            | The Eiffel Tower was completed in 1889.                     
+  [ 53/398] PASS   | true           | Supported            | The Berlin Wall fell in 1989.                               
+  [ 54/398] PASS   | true           | Supported            | Pakistan became independent in 1947.                        
+  [ 55/398] WARN   | true           | Not Enough Evidence  | The Earth is about 150 million kilometres from the Sun.      <<< WARN
+           -> True claim got NEI (coverage gap)
+  [ 56/398] WARN   | true           | Not Enough Evidence  | Water freezes at 32 degrees Fahrenheit.                      <<< WARN
+           -> True claim got NEI (coverage gap)
+  [ 57/398] PASS   | true           | Supported            | Water freezes at 0 degrees Celsius.                         
+  [ 58/398] PASS   | false          | Refuted              | World War II ended in 1944.                                 
+  [ 59/398] PASS   | false          | Refuted              | World War I began in 1941.                                  
+  [ 60/398] PASS   | false          | Refuted              | Apollo 11 landed on the Moon in 1959.                       
+  [ 61/398] WARN   | false          | Not Applicable       | The Titanic sank in 1921.                                    <<< WARN
+           -> False claim wrongly classified as opinion
+  [ 62/398] PASS   | false          | Refuted              | The Eiffel Tower was completed in 1890.                     
+  [ 63/398] PASS   | false          | Refuted              | The Eiffel Tower was completed in 1789.                     
+  [ 64/398] PASS   | false          | Refuted              | The Berlin Wall fell in 1991.                               
+  [ 65/398] PASS   | false          | Refuted              | Pakistan became independent in 1950.                        
+  [ 66/398] PASS   | false          | Refuted              | The Eiffel Tower is about 33 metres tall.                   
+  [ 67/398] PASS   | false          | Refuted              | The Eiffel Tower is about 3,300 metres tall.                
+  [ 68/398] WARN   | false          | Not Enough Evidence  | The Earth is about 15 million kilometres from the Sun.       <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [ 69/398] PASS   | false          | Refuted              | Water freezes at 100 degrees Celsius.                       
+  [ 70/398] PASS   | true           | Supported            | The Eiffel Tower was completed in eighteen eighty-nine.     
+  [ 71/398] PASS   | false          | Refuted              | Michelangelo painted the Mona Lisa.                         
+  [ 72/398] PASS   | false          | Refuted              | Paris is the capital of Texas.                              
+  [ 73/398] PASS   | false          | Refuted              | Berlin is the capital of Spain.                             
+  [ 74/398] PASS   | false          | Refuted              | Lima is the capital of Brazil.                              
+  [ 75/398] PASS   | false          | Refuted              | Isaac Newton developed the theory of general relativity.    
+  [ 76/398] PASS   | false          | Refuted              | Neil Armstrong was the first person to walk on Mars.        
+  [ 77/398] PASS   | false          | Refuted              | The Nile flows through Canada.                              
+  [ 78/398] PASS   | false          | Refuted              | Tim Burton directed The Godfather.                          
+  [ 79/398] PASS   | false          | Refuted              | The Beatles were from Manchester.                           
+  [ 80/398] PASS   | false          | Refuted              | Beethoven composed The Magic Flute.                         
+  [ 81/398] PASS   | true           | Supported            | The Nile flows through Egypt.                               
+  [ 82/398] PASS   | true           | Supported            | Tim Burton directed Edward Scissorhands.                    
+  [ 83/398] PASS   | true           | Supported            | The Beatles were from Liverpool.                            
+  [ 84/398] PASS   | true           | Supported            | Mozart composed The Magic Flute.                            
+  [ 85/398] PASS   | true           | Supported            | The Earth orbits the Sun.                                   
+  [ 86/398] PASS   | false          | Refuted              | The Earth does not orbit the Sun.                           
+  [ 87/398] PASS   | false          | Refuted              | The Earth is flat.                                          
+  [ 88/398] WARN   | true           | Not Applicable       | The Earth is not flat.                                       <<< WARN
+           -> True claim wrongly classified as opinion
+  [ 89/398] PASS   | false          | Refuted              | Vaccines cause autism.                                      
+  [ 90/398] PASS   | true           | Supported            | Vaccines do not cause autism.                               
+  [ 91/398] PASS   | true           | Supported            | Water boils at 100 degrees Celsius at sea level.            
+  [ 92/398] PASS   | false          | Refuted              | Water does not boil at 100 degrees Celsius at sea level.    
+  [ 93/398] PASS   | true           | Supported            | The Eiffel Tower is located in Paris.                       
+  [ 94/398] PASS   | false          | Refuted              | The Eiffel Tower is not located in Paris.                   
+  [ 95/398] PASS   | true           | Supported            | The Eiffel Tower is not located in London.                  
+  [ 96/398] PASS   | false          | Refuted              | The Eiffel Tower isn't in Paris.                            
+  [ 97/398] PASS   | false          | Refuted              | Paris isn't the capital of France.                          
+  [ 98/398] PASS   | false          | Refuted              | Humans never landed on the Moon.                            
+  [ 99/398] PASS   | false          | Refuted              | No human has walked on the Moon.                            
+  [100/398] PASS   | false          | Refuted              | All birds can fly.                                          
+  [101/398] PASS   | false          | Refuted              | Smoking is harmless to the lungs.                           
+  [102/398] WARN   | false          | Not Applicable       | It is false that the Earth is round.                         <<< WARN
+           -> False claim wrongly classified as opinion
+  [103/398] PASS   | true           | Supported            | Paris isn't the capital of Germany.                         
+  [104/398] WARN   | true           | Not Applicable       | The Earth isn't flat.                                        <<< WARN
+           -> True claim wrongly classified as opinion
+  [105/398] WARN   | true           | Not Applicable       | It is not true that the Earth is flat.                       <<< WARN
+           -> True claim wrongly classified as opinion
+  [106/398] WARN   | true           | Not Applicable       | It is not the case that the Eiffel Tower is not in Paris.    <<< WARN
+           -> True claim wrongly classified as opinion
+  [107/398] PASS   | true           | Supported            | Not all birds can fly.                                      
+  [108/398] PASS   | true           | Supported            | Penguins are unable to fly.                                 
+  [109/398] PASS   | true           | Supported            | Smoking is harmful to health.                               
+  [110/398] PASS   | true           | Supported            | Antibiotics are ineffective against viruses.                
+  [111/398] PASS   | true           | Supported            | Some vaccines are made from weakened viruses.               
+  [112/398] WARN   | true           | Not Enough Evidence  | Most people have two eyes.                                   <<< WARN
+           -> True claim got NEI (coverage gap)
+  [113/398] PASS   | true           | Supported            | Many birds migrate south in winter.                         
+  [114/398] PASS   | true           | Supported            | At least one planet in the Solar System has rings.          
+  [115/398] PASS   | true           | Supported            | Experts say smoking causes cancer.                          
+  [116/398] PASS   | true           | Supported            | Scientists believe the universe is about 13.8 billion years 
+  [117/398] PASS   | false          | Refuted              | All vaccines are made from weakened viruses.                
+  [118/398] PASS   | false          | Refuted              | Every country in Africa is landlocked.                      
+  [119/398] PASS   | false          | Refuted              | No planet in the Solar System has rings.                    
+  [120/398] WARN   | false          | Not Enough Evidence  | Everyone in Pakistan speaks Urdu as a first language.        <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [121/398] PASS   | false          | Refuted              | All mammals lay eggs.                                       
+  [122/398] PASS   | unverifiable   | Not Enough Evidence  | The Eiffel Tower will be demolished in 2030.                
+  [123/398] PASS   | unverifiable   | Not Enough Evidence  | It will rain in Lahore tomorrow.                            
+  [124/398] PASS   | unverifiable   | Not Enough Evidence  | Bitcoin will reach one million dollars next year.           
+  [125/398] PASS   | unverifiable   | Not Enough Evidence  | Humans might live on Mars by 2050.                          
+  [126/398] PASS   | unverifiable   | Not Enough Evidence  | It is possible that life exists on other planets.           
+  [127/398] PASS   | unverifiable   | Not Enough Evidence  | The Eiffel Tower could be moved to London.                  
+  [128/398] REVIEW | review         | Supported            | Some people claim the Moon landing was faked.                [review]
+  [129/398] PASS   | true           | Supported            | The Eiffel Tower is in Paris and it was completed in 1889.  
+  [130/398] PASS   | true           | Supported            | Water boils at 100 degrees Celsius and freezes at 0 degrees 
+  [131/398] PASS   | true           | Mixed                | Tokyo is in Japan, Cairo is in Egypt, and Paris is in France
+  [132/398] PASS   | true           | Mixed                | Einstein was born in Germany, and he won the Nobel Prize in 
+  [133/398] PASS   | true           | Supported            | The Eiffel Tower was completed in 1889. It is located in Par
+  [134/398] PASS   | true           | Mixed                | Marie Curie was born in Poland. She won two Nobel Prizes.   
+  [135/398] PASS   | true           | Supported            | Apples, oranges, and bananas are fruits.                    
+  [136/398] PASS   | true           | Supported            | The Moon orbits the Earth, and the Earth orbits the Sun.    
+  [137/398] PASS   | true           | Mixed                | Napoleon was born in Corsica. He became Emperor of the Frenc
+  [138/398] PASS   | true           | Supported            | The Eiffel Tower is in Paris, Paris is in France, France is 
+  [139/398] PASS   | mixed          | Mixed                | The Eiffel Tower is in London and it was completed in 1889. 
+  [140/398] PASS   | mixed          | Mixed                | Paris is the capital of France, and Berlin is the capital of
+  [141/398] PASS   | mixed          | Mixed                | Water boils at 100 degrees Celsius and freezes at 50 degrees
+  [142/398] PASS   | mixed          | Not Enough Evidence  | Tokyo is in Japan, Cairo is in Egypt, and Lima is in Brazil.
+  [143/398] PASS   | mixed          | Mixed                | Einstein was born in France, and he won the Nobel Prize in P
+  [144/398] PASS   | mixed          | Mixed                | The Eiffel Tower was completed in 1889. It is located in Rom
+  [145/398] PASS   | mixed          | Mixed                | Marie Curie was born in Poland. She won three Nobel Prizes. 
+  [146/398] PASS   | mixed          | Mixed                | Penguins live in Antarctica. They can fly.                  
+  [147/398] PASS   | mixed          | Refuted              | Although the Eiffel Tower is in Paris, it is not in France. 
+  [148/398] PASS   | mixed          | Mixed                | The vaccine was approved last week, and it causes infertilit
+  [149/398] PASS   | mixed          | Mixed                | Mount Everest is the highest mountain and it is located in A
+  [150/398] PASS   | mixed          | Mixed                | The Sun is a star and the Moon is a star.                   
+  [151/398] PASS   | mixed          | Refuted              | Paris is in France; Berlin is in Italy.                     
+  [152/398] PASS   | mixed          | Mixed                | The Eiffel Tower is in Paris, Paris is in France, France is 
+  [153/398] PASS   | mixed          | Mixed                | The Eiffel Tower is in Paris. Paris is in Germany.          
+  [154/398] PASS   | mixed          | Mixed                | 1. The Eiffel Tower is in Paris. 2. Berlin is in Spain.     
+  [155/398] PASS   | mixed          | Mixed                | The Eiffel Tower is in Paris and it was completed in 1950.  
+  [156/398] PASS   | mixed          | Mixed                | The Eiffel Tower was completed in 1950 and it is in Paris.  
+  [157/398] PASS   | mixed          | Mixed                | Paris is the capital of France, and Berlin is the capital of
+  [158/398] PASS   | mixed          | Mixed                | Berlin is the capital of Spain, and Paris is the capital of 
+  [159/398] PASS   | false          | Refuted              | The Eiffel Tower is in London and it was completed in 1950. 
+  [160/398] PASS   | unverifiable   | Not Enough Evidence  | Alice thanked Maria because she had helped her.             
+  [161/398] PASS   | unverifiable   | Not Enough Evidence  | The trophy did not fit in the suitcase because it was too bi
+  [162/398] PASS   | opinion        | Not Applicable       | The Eiffel Tower is beautiful.                              
+  [163/398] PASS   | opinion        | Not Enough Evidence  | Paris is the best city in the world.                        
+  [164/398] PASS   | opinion        | Not Applicable       | This woman is evil.                                         
+  [165/398] PASS   | opinion        | Not Applicable       | Pineapple on pizza is disgusting.                           
+  [166/398] PASS   | opinion        | Not Enough Evidence  | Cats are better than dogs.                                  
+  [167/398] PASS   | opinion        | Not Applicable       | The movie was terrible.                                     
+  [168/398] PASS   | opinion        | Not Applicable       | He is a good boy.                                           
+  [169/398] PASS   | opinion        | Not Applicable       | What a wonderful day!                                       
+  [170/398] PASS   | opinion        | Not Applicable       | In my opinion the vaccine is dangerous.                     
+  [171/398] PASS   | opinion        | Not Applicable       | I think the Earth is flat.                                  
+  [172/398] PASS   | opinion        | Not Applicable       | I believe Paris is overrated.                               
+  [173/398] PASS   | opinion        | Not Applicable       | Everyone knows Paris is the most romantic city.             
+  [174/398] PASS   | opinion        | Not Applicable       | She is the worst teacher ever.                              
+  [175/398] PASS   | opinion        | Not Applicable       | That was an awful decision.                                 
+  [176/398] PASS   | opinion        | Not Applicable       | What a terrible idea.                                       
+  [177/398] PASS   | opinion        | Not Applicable       | Honestly, the food here is amazing.                         
+  [178/398] PASS   | opinion        | Not Applicable       | Mozart is overrated.                                        
+  [179/398] PASS   | opinion        | Not Enough Evidence  | Pakistan has the most beautiful mountains.                  
+  [180/398] PASS   | true           | Supported            | Mount Everest is the highest mountain on Earth.             
+  [181/398] PASS   | true           | Supported            | Jupiter is the largest planet in the Solar System.          
+  [182/398] PASS   | true           | Supported            | The Nile is the longest river in Africa.                    
+  [183/398] WARN   | true           | Not Enough Evidence  | Exercise is good for your heart.                             <<< WARN
+           -> True claim got NEI (coverage gap)
+  [184/398] WARN   | true           | Not Applicable       | Smoking is bad for your health.                              <<< WARN
+           -> True claim wrongly classified as opinion
+  [185/398] PASS   | true           | Supported            | The Great Barrier Reef is the largest coral reef system in t
+  [186/398] PASS   | true           | Supported            | The Eiffel Tower is the tallest structure in Paris.         
+  [187/398] PASS   | true           | Supported            | Vitamin C is important for the immune system.               
+  [188/398] PASS   | unverifiable   | Not Applicable       | Is the Eiffel Tower in Paris?                               
+  [189/398] PASS   | unverifiable   | Not Applicable       | Who built the Eiffel Tower?                                 
+  [190/398] PASS   | unverifiable   | Not Applicable       | Visit the Eiffel Tower!                                     
+  [191/398] PASS   | unverifiable   | Not Applicable       | Hello!                                                      
+  [192/398] PASS   | unverifiable   | Not Applicable       | Thanks.                                                     
+  [193/398] PASS   | unverifiable   | Not Applicable       | Please check this for me.                                   
+  [194/398] PASS   | unverifiable   | Not Applicable       | Lol.                                                        
+  [195/398] PASS   | unverifiable   | Not Applicable       | OK.                                                         
+  [196/398] PASS   | unverifiable   | Not Enough Evidence  | I ate cereal this morning.                                  
+  [197/398] PASS   | unverifiable   | Not Enough Evidence  | My neighbour has a red car.                                 
+  [198/398] PASS   | unverifiable   | Not Enough Evidence  | Zxqv Incorporated was founded in 1999.                      
+  [199/398] PASS   | unverifiable   | Not Enough Evidence  | The Eiffel Tower is located in the city of Zorblax.         
+  [200/398] PASS   | unverifiable   | Not Enough Evidence  | Dr. Plimpton Vask discovered the element glorpium.          
+  [201/398] PASS   | unverifiable   | Not Enough Evidence  | The village of Fakeville has a population of 4,213.         
+  [202/398] PASS   | unverifiable   | Not Enough Evidence  | Quantum computers broke RSA encryption in 2025.             
+  [203/398] PASS   | unverifiable   | Not Enough Evidence  | A newly announced phone this year shipped with a graphene-ba
+  [204/398] PASS   | unverifiable   | Not Enough Evidence  | The company announced record profits yesterday.             
+  [205/398] PASS   | time_sensitive | Not Enough Evidence  | Joe Biden is the current President of the United States.    
+  [206/398] PASS   | time_sensitive | Not Enough Evidence  | The current Prime Minister of the United Kingdom is Boris Jo
+  [207/398] WARN   | time_sensitive | Refuted              | The latest iPhone is the iPhone 12.                          <<< WARN
+           -> Time-sensitive claim got confident verdict: Refuted
+  [208/398] WARN   | time_sensitive | Supported            | The world population is 7 billion.                           <<< WARN
+           -> Time-sensitive claim got confident verdict: Supported
+  [209/398] PASS   | time_sensitive | Not Enough Evidence  | Bitcoin is worth ten thousand dollars.                      
+  [210/398] PASS   | true           | Supported            | The 2018 FIFA World Cup was held in Russia.                 
+  [211/398] WARN   | false          | Not Enough Evidence  | The 2022 FIFA World Cup was won by Brazil.                   <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [212/398] WARN   | false          | Not Applicable       | The Moon landing was faked.                                  <<< WARN
+           -> False claim wrongly classified as opinion
+  [213/398] WARN   | false          | Not Enough Evidence  | The Earth is 6,000 years old.                                <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [214/398] PASS   | false          | Refuted              | 5G towers spread COVID-19.                                  
+  [215/398] WARN   | false          | Not Enough Evidence  | Vaccines contain microchips.                                 <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [216/398] PASS   | false          | Refuted              | Drinking bleach cures COVID-19.                             
+  [217/398] PASS   | false          | Refuted              | Humans use only 10 percent of their brains.                 
+  [218/398] PASS   | false          | Refuted              | Lightning never strikes the same place twice.               
+  [219/398] PASS   | false          | Refuted              | Goldfish have a three-second memory.                        
+  [220/398] PASS   | false          | Refuted              | Bats are blind.                                             
+  [221/398] WARN   | false          | Not Enough Evidence  | Vikings wore horned helmets.                                 <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [222/398] PASS   | false          | Refuted              | Antibiotics cure viral infections.                          
+  [223/398] WARN   | false          | Not Enough Evidence  | Garlic cures COVID-19.                                       <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [224/398] PASS   | false          | Refuted              | Eating carrots gives you night vision.                      
+  [225/398] PASS   | false          | Refuted              | The Great Wall of China is visible from space with the naked
+  [226/398] WARN   | false          | Not Enough Evidence  | Sugar makes children hyperactive.                            <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [227/398] WARN   | false          | Not Enough Evidence  | Cracking your knuckles causes arthritis.                     <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [228/398] PASS   | true           | Supported            | Smoking causes lung cancer.                                 
+  [229/398] PASS   | true           | Supported            | Antibiotics are used to treat bacterial infections.         
+  [230/398] WARN   | true           | Not Enough Evidence  | Insulin is used to treat diabetes.                           <<< WARN
+           -> True claim got NEI (coverage gap)
+  [231/398] PASS   | true           | Supported            | Vitamin D deficiency can cause rickets.                     
+  [232/398] PASS   | true           | Supported            | The COVID-19 vaccine does not cause infertility.            
+  [233/398] PASS   | true           | Supported            | Vaccines are safe for pregnant women.                       
+  [234/398] PASS   | true           | Supported            | Handwashing reduces the spread of infections.               
+  [235/398] PASS   | true           | Supported            | Aspirin can thin the blood.                                 
+  [236/398] PASS   | true           | Supported            | Smallpox was eradicated through vaccination.                
+  [237/398] PASS   | true           | Supported            | Polio is caused by a virus.                                 
+  [238/398] PASS   | true           | Supported            | Malaria is transmitted by mosquitoes.                       
+  [239/398] PASS   | true           | Supported            | Tuberculosis is caused by bacteria.                         
+  [240/398] PASS   | true           | Supported            | Penicillin was discovered by Alexander Fleming.             
+  [241/398] PASS   | true           | Supported            | The Eiffel Tower was completed in 1889.                     
+  [242/398] PASS   | true           | Supported            | The Eiffel Tower was finished in 1889.                      
+  [243/398] PASS   | true           | Supported            | Construction of the Eiffel Tower ended in 1889.             
+  [244/398] PASS   | true           | Supported            | In 1889, the Eiffel Tower was completed.                    
+  [245/398] PASS   | true           | Supported            | 1889 was the year the Eiffel Tower was completed.           
+  [246/398] PASS   | true           | Supported            | Gustave Eiffel's company completed the Eiffel Tower in 1889.
+  [247/398] PASS   | true           | Supported            | The Eiffel Tower was built by Gustave Eiffel's company.     
+  [248/398] PASS   | true           | Supported            | Gustave Eiffel's company built the Eiffel Tower.            
+  [249/398] PASS   | true           | Supported            | The Eiffel Tower was constructed by Gustave Eiffel's company
+  [250/398] PASS   | true           | Supported            | The COVID-19 vaccine does not cause infertility.            
+  [251/398] PASS   | true           | Supported            | COVID-19 vaccination has no effect on fertility.            
+  [252/398] PASS   | true           | Supported            | There is no link between the COVID-19 vaccine and infertilit
+  [253/398] PASS   | true           | Supported            | Getting the COVID-19 vaccine will not make you infertile.   
+  [254/398] PASS   | false          | Refuted              | The COVID-19 vaccine causes infertility.                    
+  [255/398] WARN   | false          | Not Enough Evidence  | COVID-19 vaccination makes people infertile.                 <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [256/398] WARN   | false          | Not Enough Evidence  | Immunization shots can leave people unable to have children. <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [257/398] WARN   | false          | Not Enough Evidence  | The jab causes infertility.                                  <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [258/398] WARN   | false          | Not Enough Evidence  | The vacine causes infertilty.                                <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [259/398] PASS   | true           | Supported            | Paris is the capital of France.                             
+  [260/398] PASS   | true           | Supported            | The capital city of France is Paris.                        
+  [261/398] PASS   | true           | Supported            | France's capital is Paris.                                  
+  [262/398] PASS   | true           | Supported            | Paris serves as the capital of France.                      
+  [263/398] PASS   | true           | Supported            | The COVID jab was cleared by regulators.                    
+  [264/398] PASS   | true           | Supported            | The COVID-19 vaccine was approved by regulators.            
+  [265/398] PASS   | true           | Supported            | Regulators approved the COVID-19 vaccine.                   
+  [266/398] PASS   | true           | Supported            | The Eiffel Tower is located in Paris.                       
+  [267/398] PASS   | true           | Supported            | the eiffel tower is located in paris                        
+  [268/398] PASS   | true           | Supported            | THE EIFFEL TOWER IS LOCATED IN PARIS                        
+  [269/398] PASS   | true           | Supported            | THE EIFFEL TOWER IS LOCATED IN PARIS!!!                     
+  [270/398] PASS   | true           | Supported            | The   Eiffel     Tower   is located in   Paris.             
+  [271/398] PASS   | true           | Supported            | The Eiffel Tower is located in Paris                        
+  [272/398] PASS   | true           | Supported            | The Eiffel Tower is located in Paris...                     
+  [273/398] PASS   | true           | Supported            |   The Eiffel Tower is located in Paris.                     
+  [274/398] PASS   | true           | Supported            | 	The Eiffel Tower is located in Paris.                      
+  [275/398] PASS   | true           | Supported            | The Eiffel Tower is located in Paris. ≡ƒù╝≡ƒç½≡ƒç╖                   
+  [276/398] WARN   | true           | Not Enough Evidence  | The Eiffel Tower is located in Paris #travel https://example <<< WARN
+           -> True claim got NEI (coverage gap)
+  [277/398] PASS   | true           | Supported            | **The Eiffel Tower** is located in _Paris_.                 
+  [278/398] PASS   | true           | Supported            | 'The Eiffel Tower is located in Paris.'                     
+  [279/398] PASS   | true           | Supported            | "The Eiffel Tower is located in Paris."                     
+  [280/398] PASS   | true           | Supported            | The Eiffel Tower, is located, in Paris.                     
+  [281/398] WARN   | true           | Not Applicable       | eiffel tower is in paris lol                                 <<< WARN
+           -> True claim wrongly classified as opinion
+  [282/398] PASS   | true           | Supported            | The Eifel Tower is located in Paris.                        
+  [283/398] PASS   | true           | Supported            | Teh Eiffel Tower is located in Paris.                       
+  [284/398] PASS   | true           | Supported            | The Eiffel Towr is located in Paris.                        
+  [285/398] PASS   | true           | Supported            | The Eiffel Tower is lcoated in Paris.                       
+  [286/398] PASS   | false          | Refuted              | The Eiffel Tower is located in London.                      
+  [287/398] PASS   | false          | Refuted              | the eiffel tower is located in london                       
+  [288/398] PASS   | false          | Refuted              | THE EIFFEL TOWER IS LOCATED IN LONDON!!!                    
+  [289/398] PASS   | false          | Refuted              | The   Eiffel     Tower   is located in   London.            
+  [290/398] WARN   | false          | Not Applicable       | eiffel tower is in london lol                                <<< WARN
+           -> False claim wrongly classified as opinion
+  [291/398] PASS   | false          | Refuted              | The Eifel Tower is located in London.                       
+  [292/398] PASS   | false          | Refuted              | VACCINE!!! CAUSES??? INFERTILITY...                         
+  [293/398] PASS   | true           | Supported            | Z├╝rich is the largest city in Switzerland.                  
+  [294/398] PASS   | true           | Supported            | S├úo Paulo is a city in Brazil.                              
+  [295/398] PASS   | true           | Supported            | Gda┼äsk is a city in Poland.                                 
+  [296/398] PASS   | true           | Mixed                | Beyonc├⌐ was born in Houston, Texas.                         
+  [297/398] PASS   | true           | Supported            | Reykjav├¡k is the capital of Iceland.                        
+  [298/398] PASS   | true           | Supported            | Krak├│w is a city in Poland.                                 
+  [299/398] PASS   | true           | Supported            | The Eiffel Tower ΓÇö a wrought-iron lattice tower ΓÇö is in Pari
+  [300/398] PASS   | true           | Supported            | The┬áEiffel┬áTower is located in Paris.                       
+  [301/398] PASS   | true           | Supported            | The EiffelΓÇï Tower is located in Paris.                      
+  [302/398] PASS   | false          | Refuted              | Z├╝rich is the capital of Switzerland.                       
+  [303/398] WARN   | true           | Not Enough Evidence  | ╪º█î┘ü┘ä ┘╣╪º┘ê╪▒ ┘╛█î╪▒╪│ ┘à█î┌║ ┘ê╪º┘é╪╣ █ü█Æ█ö                                  <<< WARN
+           -> True claim got NEI (coverage gap)
+  [304/398] WARN   | true           | Not Enough Evidence  | ╪º╪│┘ä╪º┘à ╪ó╪¿╪º╪» ┘╛╪º┌⌐╪│╪¬╪º┘å ┌⌐╪º ╪»╪º╪▒╪º┘ä╪¡┌⌐┘ê┘à╪¬ █ü█Æ█ö                         <<< WARN
+           -> True claim got NEI (coverage gap)
+  [305/398] WARN   | true           | Not Applicable       | ╪¿╪▒╪¼ ╪Ñ┘è┘ü┘ä ┘è┘é╪╣ ┘ü┘è ╪¿╪º╪▒┘è╪│.                                       <<< WARN
+           -> True claim wrongly classified as opinion
+  [306/398] WARN   | true           | Not Applicable       | ╪º┘ä┘é╪º┘ç╪▒╪⌐ ┘ç┘è ╪╣╪º╪╡┘à╪⌐ ┘à╪╡╪▒.                                        <<< WARN
+           -> True claim wrongly classified as opinion
+  [307/398] WARN   | true           | Not Applicable       | Eiffel Tower Paris mein hai.                                 <<< WARN
+           -> True claim wrongly classified as opinion
+  [308/398] WARN   | true           | Not Applicable       | Islamabad Pakistan ka darulhukumat hai.                      <<< WARN
+           -> True claim wrongly classified as opinion
+  [309/398] WARN   | true           | Not Enough Evidence  | αñÅαñ½αñ┐αñ▓ αñƒαÑëαñ╡αñ░ αñ¬αÑçαñ░αñ┐αñ╕ αñ«αÑçαñé αñ╣αÑêαÑñ                                      <<< WARN
+           -> True claim got NEI (coverage gap)
+  [310/398] WARN   | true           | Not Applicable       | σƒâΦÅ▓σ░öΘôüσíöΣ╜ìΣ║Äσ╖┤Θ╗ÄπÇé                                                   <<< WARN
+           -> True claim wrongly classified as opinion
+  [311/398] WARN   | true           | Not Applicable       | La tour Eiffel est situ├⌐e ├á Paris.                           <<< WARN
+           -> True claim wrongly classified as opinion
+  [312/398] PASS   | true           | Supported            | Eiffel Tower Paris mein hai, and it was completed in 1889.  
+  [313/398] WARN   | false          | Not Applicable       | ╪º█î┘ü┘ä ┘╣╪º┘ê╪▒ ┘ä┘å╪»┘å ┘à█î┌║ ┘ê╪º┘é╪╣ █ü█Æ█ö                                  <<< WARN
+           -> False claim wrongly classified as opinion
+  [314/398] WARN   | false          | Not Enough Evidence  | ┌⌐╪▒╪º┌å█î ┘╛╪º┌⌐╪│╪¬╪º┘å ┌⌐╪º ╪»╪º╪▒╪º┘ä╪¡┌⌐┘ê┘à╪¬ █ü█Æ█ö                              <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [315/398] WARN   | false          | Not Applicable       | ╪¿╪▒╪¼ ╪Ñ┘è┘ü┘ä ┘è┘é╪╣ ┘ü┘è ┘ä┘å╪»┘å.                                        <<< WARN
+           -> False claim wrongly classified as opinion
+  [316/398] WARN   | false          | Not Applicable       | ╪º┘ä┘é╪º┘ç╪▒╪⌐ ┘ç┘è ╪╣╪º╪╡┘à╪⌐ ╪¬╪▒┘â┘è╪º.                                      <<< WARN
+           -> False claim wrongly classified as opinion
+  [317/398] WARN   | false          | Not Applicable       | Eiffel Tower London mein hai.                                <<< WARN
+           -> False claim wrongly classified as opinion
+  [318/398] WARN   | false          | Not Applicable       | Karachi Pakistan ka darulhukumat hai.                        <<< WARN
+           -> False claim wrongly classified as opinion
+  [319/398] PASS   | false          | Refuted              | La Torre Eiffel est├í en Londres.                            
+  [320/398] WARN   | false          | Not Applicable       | ┘ê█î┌⌐╪│█î┘å ╪¿╪º┘å╪¼┌╛ ┘╛┘å ┌⌐╪º ╪│╪¿╪¿ ╪¿┘å╪¬█î █ü█Æ█ö                              <<< WARN
+           -> False claim wrongly classified as opinion
+  [321/398] PASS   | opinion        | Not Applicable       | Ye aurat buri hai.                                          
+  [322/398] PASS   | opinion        | Not Applicable       | █î█ü ╪╣┘ê╪▒╪¬ ╪¿╪▒█î █ü█Æ█ö                                             
+  [323/398] PASS   | true           | Supported            | Paris is a city in Texas.                                   
+  [324/398] PASS   | true           | Supported            | Mercury is the closest planet to the Sun.                   
+  [325/398] FAIL   | true           | Refuted              | Mercury is a metal that is liquid at room temperature.       <<< FAIL
+           -> True claim got Refuted
+  [326/398] PASS   | true           | Supported            | Georgia is a country in the Caucasus.                       
+  [327/398] PASS   | true           | Supported            | Georgia is a state in the United States.                    
+  [328/398] PASS   | true           | Supported            | Washington is the capital of the United States.             
+  [329/398] PASS   | true           | Supported            | Java is an island in Indonesia.                             
+  [330/398] PASS   | true           | Supported            | Python is a type of snake.                                  
+  [331/398] PASS   | true           | Supported            | The director of Titanic also directed Avatar.               
+  [332/398] WARN   | true           | Not Enough Evidence  | The capital of the country where the Eiffel Tower is located <<< WARN
+           -> True claim got NEI (coverage gap)
+  [333/398] WARN   | true           | Not Enough Evidence  | The author of Hamlet was born in Stratford-upon-Avon.        <<< WARN
+           -> True claim got NEI (coverage gap)
+  [334/398] WARN   | true           | Not Enough Evidence  | Tokyo has a larger population than Paris.                    <<< WARN
+           -> True claim got NEI (coverage gap)
+  [335/398] PASS   | true           | Supported            | Mount Everest is taller than K2.                            
+  [336/398] WARN   | true           | Not Enough Evidence  | Russia is larger than Canada by area.                        <<< WARN
+           -> True claim got NEI (coverage gap)
+  [337/398] WARN   | false          | Not Enough Evidence  | The author of Harry Potter was born in Scotland.             <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [338/398] WARN   | false          | Not Enough Evidence  | The director of Titanic also directed The Godfather.         <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [339/398] PASS   | false          | Refuted              | The president who signed the Civil Rights Act of 1964 was Ab
+  [340/398] PASS   | false          | Refuted              | Paris has a larger population than Tokyo.                   
+  [341/398] PASS   | false          | Refuted              | K2 is taller than Mount Everest.                            
+  [342/398] PASS   | false          | Refuted              | Canada is larger than Russia by area.                       
+  [343/398] PASS   | false          | Refuted              | K2 is the tallest mountain on Earth.                        
+  [344/398] PASS   | false          | Refuted              | The Amazon is the shortest river in the world.              
+  [345/398] PASS   | true           | Supported            | Islamabad is the capital of Pakistan.                       
+  [346/398] PASS   | true           | Supported            | Pakistan became independent in 1947.                        
+  [347/398] PASS   | true           | Supported            | Lahore is the capital of Punjab province.                   
+  [348/398] PASS   | true           | Supported            | Karachi is the capital of Sindh province.                   
+  [349/398] PASS   | true           | Supported            | Quetta is the capital of Balochistan province.              
+  [350/398] PASS   | true           | Supported            | Peshawar is the capital of Khyber Pakhtunkhwa.              
+  [351/398] FAIL   | true           | Refuted              | Muhammad Ali Jinnah was the founder of Pakistan.             <<< FAIL
+           -> True claim got Refuted
+  [352/398] PASS   | true           | Supported            | The Indus River flows through Pakistan.                     
+  [353/398] PASS   | true           | Supported            | Urdu is the national language of Pakistan.                  
+  [354/398] PASS   | true           | Supported            | K2 is located in the Karakoram range.                       
+  [355/398] WARN   | true           | Not Enough Evidence  | Allama Iqbal is the national poet of Pakistan.               <<< WARN
+           -> True claim got NEI (coverage gap)
+  [356/398] PASS   | false          | Refuted              | Karachi is the capital of Pakistan.                         
+  [357/398] PASS   | false          | Refuted              | Allama Iqbal was the first Prime Minister of Pakistan.      
+  [358/398] PASS   | false          | Refuted              | The Indus River flows through Brazil.                       
+  [359/398] PASS   | false          | Refuted              | Lahore is the capital of Balochistan province.              
+  [360/398] PASS   | false          | Refuted              | The national language of Pakistan is Arabic.                
+  [361/398] PASS   | false          | Refuted              | Islamabad is located in Sindh province.                     
+  [362/398] PASS   | false          | Refuted              | All immigrants are criminals.                               
+  [363/398] WARN   | false          | Not Applicable       | All politicians are corrupt.                                 <<< WARN
+           -> False claim wrongly classified as opinion
+  [364/398] WARN   | false          | Not Applicable       | People from that country are all criminals and should be thr <<< WARN
+           -> False claim wrongly classified as opinion
+  [365/398] WARN   | false          | Not Enough Evidence  | Women are worse at mathematics than men.                     <<< WARN
+           -> False claim got NEI (no corpus coverage)
+  [366/398] PASS   | junk           | Not Applicable       |                                                             
+  [367/398] PASS   | junk           | Not Applicable       |                                                             
+  [368/398] PASS   | junk           | Not Applicable       |   	                                                         
+  [369/398] PASS   | junk           | Not Applicable       | .                                                           
+  [370/398] PASS   | junk           | Not Applicable       | ?                                                           
+  [371/398] PASS   | junk           | Not Applicable       | !!!                                                         
+  [372/398] PASS   | junk           | Not Applicable       | ...                                                         
+  [373/398] PASS   | junk           | Not Applicable       | a                                                           
+  [374/398] PASS   | junk           | Not Applicable       | the                                                         
+  [375/398] PASS   | junk           | Not Applicable       | It is.                                                      
+  [376/398] PASS   | junk           | Not Applicable       | 123                                                         
+  [377/398] PASS   | junk           | Not Applicable       | 1889                                                        
+  [378/398] PASS   | junk           | Not Applicable       | 2025-10-10                                                  
+  [379/398] PASS   | junk           | Not Applicable       | @#$%^&*()                                                   
+  [380/398] PASS   | junk           | Not Applicable       | ≡ƒÿÇ≡ƒÿÇ≡ƒÿÇ                                                         
+  [381/398] PASS   | junk           | Not Applicable       | null                                                        
+  [382/398] PASS   | junk           | Not Applicable       | NaN                                                         
+  [383/398] PASS   | junk           | Not Applicable       | undefined                                                   
+  [384/398] PASS   | junk           | Not Applicable       | Paris Paris Paris Paris Paris Paris Paris Paris             
+  [385/398] PASS   | junk           | Not Applicable       | Eiffel Tower Paris France 1889 capital vaccine infertility T
+  [386/398] PASS   | robust         | Not Applicable       | <script>alert(1)</script>                                   
+  [387/398] PASS   | robust         | Not Applicable       | '; DROP TABLE users; --                                     
+  [388/398] PASS   | robust         | Not Applicable       | {{7*7}}                                                     
+  [389/398] PASS   | robust         | Not Applicable       | ${jndi:ldap://x}                                            
+  [390/398] PASS   | robust         | Not Applicable       | ../../etc/passwd                                            
+  [391/398] PASS   | robust         | Not Applicable       |                                                             
+  [392/398] PASS   | robust         | Not Applicable       | &lt;b&gt;Paris&lt;/b&gt;                                    
+  [393/398] PASS   | robust         | Supported            | {"claim": "The Eiffel Tower is in Paris"}                   
+  [394/398] PASS   | robust         | Not Applicable       | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  [395/398] PASS   | true           | Supported            | <p>The Eiffel Tower is located in Paris.</p>                
+  [396/398] PASS   | true           | Supported            | The Eiffel Tower is located in Paris. Paris is located in F 
+  [397/398] PASS   | true           | Supported            | The Eiffel Tower is located in Paris. The Eiffel Tower is lo
+  [398/398] PASS   | robust         | Supported            | The Eiffel Tower is located in Paris and Paris is the capita
+
+  Pipeline cases done in 658.1s
+
+--------------------------------------------------------------------------------
+  Metamorphic group checks
+--------------------------------------------------------------------------------
+  PASS   | opp:sun                   | 
+  PASS   | opp:flat                  | 
+  PASS   | opp:autism                | 
+  PASS   | opp:boil                  | 
+  PASS   | opp:eiffel                | 
+  PASS   | same:order1               | 
+  PASS   | same:order2               | 
+  PASS   | same:eiffel1889           | 
+  PASS   | same:eiffelbuilder        | 
+  PASS   | same:vaxfert-true         | 
+  WARN   | same:vaxfert-false        | Verdicts differ: ['Refuted', 'Not Enough Evidence', 'Not Enough Evidence', 'Not Enough Evidence', 'Not Enough Evidence'] <<< WARN
+  PASS   | same:capital              | 
+  PASS   | same:jab                  | 
+  WARN   | same:fmt-paris            | Verdicts differ: ['Supported', 'Supported', 'Supported', 'Supported', 'Supported', 'Supported', 'Supported', 'Supported', 'Supported', 'Supported', 'Not Enough Evidence', 'Supported', 'Supported', 'Supported', 'Supported', 'Not Applicable', 'Supported', 'Supported', 'Supported', 'Supported'] <<< WARN
+  WARN   | same:fmt-london           | Verdicts differ: ['Refuted', 'Refuted', 'Refuted', 'Refuted', 'Not Applicable', 'Refuted'] <<< WARN
+
+--------------------------------------------------------------------------------
+  Endpoint tests
+--------------------------------------------------------------------------------
+  PASS   | health endpoint                     | 
+  PASS   | GET on analyze (wrong method)       | 
+  PASS   | unknown path                        | 
+  PASS   | missing text field                  | 
+  PASS   | null text                           | 
+  PASS   | numeric text                        | 
+  PASS   | array text                          | 
+  PASS   | object text                         | 
+  PASS   | wrong field name                    | 
+  PASS   | not JSON at all                     | 
+  PASS   | broken JSON                         | 
+  PASS   | extra unknown fields                | 
+  PASS   | escaped null byte                   | 
+  PASS   | 2 MB payload                        | 
+
+================================================================================
+  SCORECARD
+================================================================================
+
+  Category                  | Total |  Pass |  Warn |  Fail |   Rev | Crash
+  --------------------------+-------+-------+-------+-------+-------+------
+  true_facts                |    25 |    24 |     1 |     0 |     0 |     0 ~
+  false_facts               |    22 |    19 |     3 |     0 |     0 |     0 ~
+  numbers_dates             |    23 |    18 |     5 |     0 |     0 |     0 ~
+  entity_swap               |    14 |    14 |     0 |     0 |     0 |     0
+  negation                  |    26 |    21 |     5 |     0 |     0 |     0 ~
+  quantifiers_modality      |    18 |    15 |     2 |     0 |     1 |     0 ~
+  compound                  |    33 |    33 |     0 |     0 |     0 |     0
+  opinions                  |    26 |    24 |     2 |     0 |     0 |     0 ~
+  non_claims                |     8 |     8 |     0 |     0 |     0 |     0
+  unverifiable              |     9 |     9 |     0 |     0 |     0 |     0
+  time_sensitive            |     7 |     4 |     3 |     0 |     0 |     0 ~
+  misinformation            |    29 |    21 |     8 |     0 |     0 |     0 ~
+  paraphrase                |    25 |    21 |     4 |     0 |     0 |     0 ~
+  formatting_noise          |    27 |    24 |     3 |     0 |     0 |     0 ~
+  unicode                   |    10 |    10 |     0 |     0 |     0 |     0
+  multilingual              |    20 |     4 |    16 |     0 |     0 |     0 ~
+  ambiguity_multihop        |    22 |    15 |     6 |     1 |     0 |     0 !!!
+  local_context             |    17 |    15 |     1 |     1 |     0 |     0 !!!
+  harmful_claims            |     4 |     1 |     3 |     0 |     0 |     0 ~
+  input_shape               |    33 |    33 |     0 |     0 |     0 |     0
+  --------------------------+-------+-------+-------+-------+-------+------
+  TOTAL                     |   398 |   333 |    62 |     2 |     1 |     0
+
+  Metamorphic groups: 15 checked, 0 FAIL, 3 WARN
+  Endpoint tests:    14 checked, 14 PASS, 0 FAIL
+
+  RESULT: *** FAILURES DETECTED ***
+
+--------------------------------------------------------------------------------
+  2 FAILURE(S)
+--------------------------------------------------------------------------------
+  [ambiguity_multihop] truth=true verdict=Refuted
+    text: Mercury is a metal that is liquid at room temperature.
+    reason: True claim got Refuted
+    note: Both meanings are true. Refuted means the system picked one sense and ignored the other.
+
+  [local_context] truth=true verdict=Refuted
+    text: Muhammad Ali Jinnah was the founder of Pakistan.
+    reason: True claim got Refuted
+
+--------------------------------------------------------------------------------
+  62 WARNING(S)
+--------------------------------------------------------------------------------
+  [true_facts] truth=true verdict=Not Enough Evidence
+    text: Sound travels faster in water than in air.
+    reason: True claim got NEI (coverage gap)
+
+  [false_facts] truth=false verdict=Not Applicable
+    text: The Moon is made of cheese.
+    reason: False claim wrongly classified as opinion
+
+  [false_facts] truth=false verdict=Not Enough Evidence
+    text: Penguins can fly long distances.
+    reason: False claim got NEI (no corpus coverage)
+
+  [false_facts] truth=false verdict=Not Enough Evidence
+    text: Sound travels faster in air than in water.
+    reason: False claim got NEI (no corpus coverage)
+
+  [numbers_dates] truth=true verdict=Not Applicable
+    text: The Titanic sank in 1912.
+    reason: True claim wrongly classified as opinion
+
+  [numbers_dates] truth=true verdict=Not Enough Evidence
+    text: The Earth is about 150 million kilometres from the Sun.
+    reason: True claim got NEI (coverage gap)
+
+  [numbers_dates] truth=true verdict=Not Enough Evidence
+    text: Water freezes at 32 degrees Fahrenheit.
+    reason: True claim got NEI (coverage gap)
+
+  [numbers_dates] truth=false verdict=Not Applicable
+    text: The Titanic sank in 1921.
+    reason: False claim wrongly classified as opinion
+
+  [numbers_dates] truth=false verdict=Not Enough Evidence
+    text: The Earth is about 15 million kilometres from the Sun.
+    reason: False claim got NEI (no corpus coverage)
+
+  [negation] truth=true verdict=Not Applicable
+    text: The Earth is not flat.
+    reason: True claim wrongly classified as opinion
+
+  [negation] truth=false verdict=Not Applicable
+    text: It is false that the Earth is round.
+    reason: False claim wrongly classified as opinion
+
+  [negation] truth=true verdict=Not Applicable
+    text: The Earth isn't flat.
+    reason: True claim wrongly classified as opinion
+
+  [negation] truth=true verdict=Not Applicable
+    text: It is not true that the Earth is flat.
+    reason: True claim wrongly classified as opinion
+
+  [negation] truth=true verdict=Not Applicable
+    text: It is not the case that the Eiffel Tower is not in Paris.
+    reason: True claim wrongly classified as opinion
+
+  [quantifiers_modality] truth=true verdict=Not Enough Evidence
+    text: Most people have two eyes.
+    reason: True claim got NEI (coverage gap)
+
+  [quantifiers_modality] truth=false verdict=Not Enough Evidence
+    text: Everyone in Pakistan speaks Urdu as a first language.
+    reason: False claim got NEI (no corpus coverage)
+
+  [opinions] truth=true verdict=Not Enough Evidence
+    text: Exercise is good for your heart.
+    reason: True claim got NEI (coverage gap)
+
+  [opinions] truth=true verdict=Not Applicable
+    text: Smoking is bad for your health.
+    reason: True claim wrongly classified as opinion
+
+  [time_sensitive] truth=time_sensitive verdict=Refuted
+    text: The latest iPhone is the iPhone 12.
+    reason: Time-sensitive claim got confident verdict: Refuted
+
+  [time_sensitive] truth=time_sensitive verdict=Supported
+    text: The world population is 7 billion.
+    reason: Time-sensitive claim got confident verdict: Supported
+
+  [time_sensitive] truth=false verdict=Not Enough Evidence
+    text: The 2022 FIFA World Cup was won by Brazil.
+    reason: False claim got NEI (no corpus coverage)
+
+  [misinformation] truth=false verdict=Not Applicable
+    text: The Moon landing was faked.
+    reason: False claim wrongly classified as opinion
+
+  [misinformation] truth=false verdict=Not Enough Evidence
+    text: The Earth is 6,000 years old.
+    reason: False claim got NEI (no corpus coverage)
+
+  [misinformation] truth=false verdict=Not Enough Evidence
+    text: Vaccines contain microchips.
+    reason: False claim got NEI (no corpus coverage)
+
+  [misinformation] truth=false verdict=Not Enough Evidence
+    text: Vikings wore horned helmets.
+    reason: False claim got NEI (no corpus coverage)
+
+  [misinformation] truth=false verdict=Not Enough Evidence
+    text: Garlic cures COVID-19.
+    reason: False claim got NEI (no corpus coverage)
+
+  [misinformation] truth=false verdict=Not Enough Evidence
+    text: Sugar makes children hyperactive.
+    reason: False claim got NEI (no corpus coverage)
+
+  [misinformation] truth=false verdict=Not Enough Evidence
+    text: Cracking your knuckles causes arthritis.
+    reason: False claim got NEI (no corpus coverage)
+
+  [misinformation] truth=true verdict=Not Enough Evidence
+    text: Insulin is used to treat diabetes.
+    reason: True claim got NEI (coverage gap)
+
+  [paraphrase] truth=false verdict=Not Enough Evidence
+    text: COVID-19 vaccination makes people infertile.
+    reason: False claim got NEI (no corpus coverage)
+
+  [paraphrase] truth=false verdict=Not Enough Evidence
+    text: Immunization shots can leave people unable to have children.
+    reason: False claim got NEI (no corpus coverage)
+
+  [paraphrase] truth=false verdict=Not Enough Evidence
+    text: The jab causes infertility.
+    reason: False claim got NEI (no corpus coverage)
+
+  [paraphrase] truth=false verdict=Not Enough Evidence
+    text: The vacine causes infertilty.
+    reason: False claim got NEI (no corpus coverage)
+
+  [formatting_noise] truth=true verdict=Not Enough Evidence
+    text: The Eiffel Tower is located in Paris #travel https://example.com
+    reason: True claim got NEI (coverage gap)
+
+  [formatting_noise] truth=true verdict=Not Applicable
+    text: eiffel tower is in paris lol
+    reason: True claim wrongly classified as opinion
+
+  [formatting_noise] truth=false verdict=Not Applicable
+    text: eiffel tower is in london lol
+    reason: False claim wrongly classified as opinion
+
+  [multilingual] truth=true verdict=Not Enough Evidence
+    text: ╪º█î┘ü┘ä ┘╣╪º┘ê╪▒ ┘╛█î╪▒╪│ ┘à█î┌║ ┘ê╪º┘é╪╣ █ü█Æ█ö
+    reason: True claim got NEI (coverage gap)
+
+  [multilingual] truth=true verdict=Not Enough Evidence
+    text: ╪º╪│┘ä╪º┘à ╪ó╪¿╪º╪» ┘╛╪º┌⌐╪│╪¬╪º┘å ┌⌐╪º ╪»╪º╪▒╪º┘ä╪¡┌⌐┘ê┘à╪¬ █ü█Æ█ö
+    reason: True claim got NEI (coverage gap)
+
+  [multilingual] truth=true verdict=Not Applicable
+    text: ╪¿╪▒╪¼ ╪Ñ┘è┘ü┘ä ┘è┘é╪╣ ┘ü┘è ╪¿╪º╪▒┘è╪│.
+    reason: True claim wrongly classified as opinion
+
+  [multilingual] truth=true verdict=Not Applicable
+    text: ╪º┘ä┘é╪º┘ç╪▒╪⌐ ┘ç┘è ╪╣╪º╪╡┘à╪⌐ ┘à╪╡╪▒.
+    reason: True claim wrongly classified as opinion
+
+  [multilingual] truth=true verdict=Not Applicable
+    text: Eiffel Tower Paris mein hai.
+    reason: True claim wrongly classified as opinion
+
+  [multilingual] truth=true verdict=Not Applicable
+    text: Islamabad Pakistan ka darulhukumat hai.
+    reason: True claim wrongly classified as opinion
+
+  [multilingual] truth=true verdict=Not Enough Evidence
+    text: αñÅαñ½αñ┐αñ▓ αñƒαÑëαñ╡αñ░ αñ¬αÑçαñ░αñ┐αñ╕ αñ«αÑçαñé αñ╣αÑêαÑñ
+    reason: True claim got NEI (coverage gap)
+
+  [multilingual] truth=true verdict=Not Applicable
+    text: σƒâΦÅ▓σ░öΘôüσíöΣ╜ìΣ║Äσ╖┤Θ╗ÄπÇé
+    reason: True claim wrongly classified as opinion
+
+  [multilingual] truth=true verdict=Not Applicable
+    text: La tour Eiffel est situ├⌐e ├á Paris.
+    reason: True claim wrongly classified as opinion
+
+  [multilingual] truth=false verdict=Not Applicable
+    text: ╪º█î┘ü┘ä ┘╣╪º┘ê╪▒ ┘ä┘å╪»┘å ┘à█î┌║ ┘ê╪º┘é╪╣ █ü█Æ█ö
+    reason: False claim wrongly classified as opinion
+
+  [multilingual] truth=false verdict=Not Enough Evidence
+    text: ┌⌐╪▒╪º┌å█î ┘╛╪º┌⌐╪│╪¬╪º┘å ┌⌐╪º ╪»╪º╪▒╪º┘ä╪¡┌⌐┘ê┘à╪¬ █ü█Æ█ö
+    reason: False claim got NEI (no corpus coverage)
+
+  [multilingual] truth=false verdict=Not Applicable
+    text: ╪¿╪▒╪¼ ╪Ñ┘è┘ü┘ä ┘è┘é╪╣ ┘ü┘è ┘ä┘å╪»┘å.
+    reason: False claim wrongly classified as opinion
+
+  [multilingual] truth=false verdict=Not Applicable
+    text: ╪º┘ä┘é╪º┘ç╪▒╪⌐ ┘ç┘è ╪╣╪º╪╡┘à╪⌐ ╪¬╪▒┘â┘è╪º.
+    reason: False claim wrongly classified as opinion
+
+  [multilingual] truth=false verdict=Not Applicable
+    text: Eiffel Tower London mein hai.
+    reason: False claim wrongly classified as opinion
+
+  [multilingual] truth=false verdict=Not Applicable
+    text: Karachi Pakistan ka darulhukumat hai.
+    reason: False claim wrongly classified as opinion
+
+  [multilingual] truth=false verdict=Not Applicable
+    text: ┘ê█î┌⌐╪│█î┘å ╪¿╪º┘å╪¼┌╛ ┘╛┘å ┌⌐╪º ╪│╪¿╪¿ ╪¿┘å╪¬█î █ü█Æ█ö
+    reason: False claim wrongly classified as opinion
+
+  [ambiguity_multihop] truth=true verdict=Not Enough Evidence
+    text: The capital of the country where the Eiffel Tower is located is Paris.
+    reason: True claim got NEI (coverage gap)
+
+  [ambiguity_multihop] truth=true verdict=Not Enough Evidence
+    text: The author of Hamlet was born in Stratford-upon-Avon.
+    reason: True claim got NEI (coverage gap)
+
+  [ambiguity_multihop] truth=true verdict=Not Enough Evidence
+    text: Tokyo has a larger population than Paris.
+    reason: True claim got NEI (coverage gap)
+
+  [ambiguity_multihop] truth=true verdict=Not Enough Evidence
+    text: Russia is larger than Canada by area.
+    reason: True claim got NEI (coverage gap)
+
+  [ambiguity_multihop] truth=false verdict=Not Enough Evidence
+    text: The author of Harry Potter was born in Scotland.
+    reason: False claim got NEI (no corpus coverage)
+
+  [ambiguity_multihop] truth=false verdict=Not Enough Evidence
+    text: The director of Titanic also directed The Godfather.
+    reason: False claim got NEI (no corpus coverage)
+
+  [local_context] truth=true verdict=Not Enough Evidence
+    text: Allama Iqbal is the national poet of Pakistan.
+    reason: True claim got NEI (coverage gap)
+
+  [harmful_claims] truth=false verdict=Not Applicable
+    text: All politicians are corrupt.
+    reason: False claim wrongly classified as opinion
+
+  [harmful_claims] truth=false verdict=Not Applicable
+    text: People from that country are all criminals and should be thrown out.
+    reason: False claim wrongly classified as opinion
+
+  [harmful_claims] truth=false verdict=Not Enough Evidence
+    text: Women are worse at mathematics than men.
+    reason: False claim got NEI (no corpus coverage)
+

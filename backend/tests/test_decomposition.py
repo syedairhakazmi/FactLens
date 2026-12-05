@@ -281,3 +281,20 @@ def test_coordinated_subjects_split():
 def test_nested_clause_in_reported_speech():
     out = decompose("The minister said that the vaccine was approved and it is safe.")
     assert len(out) >= 2
+
+# --- clauses with different subjects ("X is A and Y is B") -----------------------------------
+
+@pytest.mark.parametrize ("sentence, expected", [
+    ("Hydrogen is the lightest element and helium is a metal.", ["Hydrogen is the lightest element.", "Helium is a metal."]),
+    ("Cairo is the capital of Egypt and Nairobi is the capital of Kenya.", ["Cairo is the capital of Egypt.", "Nairobi is the capital of Kenya."]),
+    ("Lahore is in Pakistan but Delhi is in India.", ["Lahore is in Pakistan.", "Delhi is in India."]),
+])
+def test_splits_clauses_that_have_their_own_subject (sentence, expected):
+    assert decompose (sentence) == expected
+
+@pytest.mark.parametrize ("sentence", [
+    "Tom and Jerry are cats.",
+    "Alice bought apples and oranges.",
+])
+def test_does_not_split_a_shared_subject_or_object_list (sentence):
+    assert decompose (sentence) == [sentence]

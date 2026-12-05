@@ -8,3 +8,11 @@ uvicorn
 pydantic
 numpy
 httpx
+# IndicTrans2 urdu -> english pre/post-processing (app/translation/indictrans_processor.py)
+sacremoses
+indic-nlp-library-itt
+
+# hate speech data prep only (backend/scripts/check_dataset.py reads xlsx/csv); not needed to run the API
+# pandas
+# scikit-learn
+# openpyxl

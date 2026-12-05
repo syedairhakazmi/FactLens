@@ -1,4 +1,5 @@
 import string
+from app.concurrency import MODEL_LOCK, load_once
 import logging
 from dataclasses import dataclass
 from functools import lru_cache
@@ -29,12 +30,15 @@ class ClassifiedSentence:
     reason: str
     subjectivity_score: float | None = None
     category: str = "Fact"
+    # the checkable text is a first-person hedge removed ("I think X" -> "X"); the original sentence stays for display
+    hedge_stripped: bool = False
+    raw_text: str | None = None
 
-@lru_cache (maxsize = 1)
+@load_once
 def _get_nlp ():
     return spacy.load ("en_core_web_sm")
 
-@lru_cache (maxsize = 1)
+@load_once
 def _get_model ():
     try:
         from transformers import pipeline
@@ -132,13 +136,41 @@ def _rule_precheck (sentence):
             category = "Non-Checkable",
         )
 
-    # quick check for first person opinion phrases
+    # quick check for first person opinion phrases: the hedge frames a statement, so what remains is judged on its own.
+    # a factual remainder is verified as the fact; only a subjective one stays an opinion
     for opener in _SUBJECTIVE_OPENERS:
         if lowered.startswith (opener):
+            remainder = trimmed [len (opener):].lstrip (" ,;:-").strip ()
+            if remainder.lower ().startswith ("that "):
+                remainder = remainder [5:].strip ()
+            if len (remainder) == 0:
+                return ClassifiedSentence (
+                    text = sentence,
+                    is_checkable = False,
+                    reason = f"Opens with first-person subjective framing ('{opener}')",
+                    category = "Opinion",
+                )
+            doc_left = _get_nlp () (remainder)
+            words_left = remainder.translate (str.maketrans ("", "", string.punctuation)).split ()
+            has_subject_left = any ("subj" in token.dep_ for token in doc_left)
+            has_predicate_left = any (token.pos_ in ("VERB", "AUX") for token in doc_left)
+            has_content_left = any (token.pos_ in ("NOUN", "PROPN", "VERB", "ADJ", "NUM") for token in doc_left)
+            subjective_word = next ((token.text.lower () for token in doc_left if token.text.lower () in _SUBJECTIVE_ADJECTIVES), None)
+            if (subjective_word is None and not remainder.endswith ("?") and len (words_left) >= 3
+                    and has_subject_left and has_predicate_left and has_content_left):
+                return ClassifiedSentence (
+                    text = remainder,
+                    is_checkable = True,
+                    reason = f"First-person hedge ('{opener}') removed: the remaining statement is a factual claim",
+                    category = "Fact",
+                    hedge_stripped = True,
+                    raw_text = sentence,
+                )
             return ClassifiedSentence (
                 text = sentence,
                 is_checkable = False,
-                reason = f"Opens with first-person subjective framing ('{opener}')",
+                reason = f"Opens with first-person subjective framing ('{opener}')"
+                         + (f" and stays subjective ('{subjective_word}')" if subjective_word else ""),
                 category = "Opinion",
             )
 
@@ -291,7 +323,8 @@ def classify_many (sentences):
                 if item not in unique_prepared:
                     unique_prepared.append (item)
 
-            unique_scores = model (unique_prepared)
+            with MODEL_LOCK:
+                unique_scores = model (unique_prepared)
             score_cache = {}
             u_index = 0
             for item in unique_prepared:

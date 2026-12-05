@@ -16,6 +16,17 @@ def test_first_person_opener_is_caught ():
     result = classify ("I think the president did a great job this year.")
     assert result.is_checkable is False
 
+def test_hedged_fact_is_checked_as_the_fact ():
+    result = classify ("I think the vaccine causes infertility in most patients.")
+    assert result.is_checkable is True
+    assert result.text == "the vaccine causes infertility in most patients."
+    assert result.hedge_stripped is True
+
+def test_hedged_opinion_stays_an_opinion ():
+    result = classify ("In my opinion, this restaurant is terrible.")
+    assert result.is_checkable is False
+    assert result.category == "Opinion"
+
 def test_subjective_opinion_is_caught ():
     result = classify ("This restaurant is terrible.")
     assert result.is_checkable is False

@@ -9,6 +9,8 @@ __pycache__/
 *.jsonl
 !backend/data/corpus.jsonl
 !backend/data/corpus_urdu_sample.jsonl
+!backend/data/corpus_urdu_en.jsonl
+!backend/data/corpus_en_ur.jsonl
 *.npy
 *.arrow
 datasets_cache/
@@ -24,5 +26,13 @@ datasets_cache/
 frontend/node_modules/
 frontend/dist/
 
+# hate speech data prep: raw downloads and the prepared files stay local
+backend/data/raw/
+backend/data/hate/
+
 # Archives
 *.zip
+
+# live video module: uploaded media and the test video
+backend/live_media/
+backend/*.mp4

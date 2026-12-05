@@ -1,0 +1,1861 @@
+[
+ {
+  "text": "The Moon produces its own light.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:moon_light",
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "The Moon produces the Moon's own light.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ },
+ {
+  "text": "The Moon does not produce its own light.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:moon_light",
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "The Moon does not produce the Moon's own light.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ },
+ {
+  "text": "Planets produce their own light.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:planets_light",
+  "overall": "Not Applicable",
+  "subs": [
+   "Opinion"
+  ],
+  "grade": "NEI",
+  "decided_by": "corpus",
+  "wikipedia": []
+ },
+ {
+  "text": "Planets do not produce their own light.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:planets_light",
+  "overall": "Not Applicable",
+  "subs": [
+   "Opinion"
+  ],
+  "grade": "NEI",
+  "decided_by": "corpus",
+  "wikipedia": []
+ },
+ {
+  "text": "Humans have gills.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:gills",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Humans have gills.",
+    "verdict": "Refuted",
+    "page": "Artificial gills (human)",
+    "sentence": "Artificial gills are hypothetical devices to allow a human to be able to take in oxygen from surrounding water.",
+    "relevance": 5.169,
+    "entailment": 0.0009,
+    "contradiction": 0.9977
+   }
+  ]
+ },
+ {
+  "text": "Humans do not have gills.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:gills",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Humans do not have gills.",
+    "verdict": "Supported",
+    "page": "Artificial gills (human)",
+    "sentence": "Artificial gills are hypothetical devices to allow a human to be able to take in oxygen from surrounding water.",
+    "relevance": 2.892,
+    "entailment": 0.9914,
+    "contradiction": 0.0017
+   }
+  ]
+ },
+ {
+  "text": "Spiders are insects.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:spiders",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "WRONG",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Spiders are insects.",
+    "verdict": "Supported",
+    "page": "Spider",
+    "sentence": "Spiders (order Araneae) are air-breathing arthropods that have eight limbs, chelicerae with fangs generally able to inject venom, and spinnerets that extrude silk.",
+    "relevance": 6.298,
+    "entailment": 0.983,
+    "contradiction": 0.0023
+   }
+  ]
+ },
+ {
+  "text": "Spiders are not insects.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:spiders",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "WRONG",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Spiders are not insects.",
+    "verdict": "Refuted",
+    "page": "Spider",
+    "sentence": "Spiders (order Araneae) are air-breathing arthropods that have eight limbs, chelicerae with fangs generally able to inject venom, and spinnerets that extrude silk.",
+    "relevance": 3.747,
+    "entailment": 0.0007,
+    "contradiction": 0.9975
+   }
+  ]
+ },
+ {
+  "text": "Whales are fish.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:whales",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Whales are fish.",
+    "verdict": "Refuted",
+    "page": "Whale",
+    "sentence": "Whales, dolphins and porpoises belong to the order Cetartiodactyla, which consists of even-toed ungulates.",
+    "relevance": 1.071,
+    "entailment": 0.0001,
+    "contradiction": 0.9993
+   }
+  ]
+ },
+ {
+  "text": "Whales are not fish.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:whales",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Whales are not fish.",
+    "verdict": "Supported",
+    "page": "Whale",
+    "sentence": "Whales are a widely distributed and diverse group of fully aquatic placental marine mammals.",
+    "relevance": 2.739,
+    "entailment": 0.993,
+    "contradiction": 0.0014
+   }
+  ]
+ },
+ {
+  "text": "Sound travels through a vacuum.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:vacuum_sound",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Sound travels through a vacuum.",
+    "verdict": "Refuted",
+    "page": "Speed of light",
+    "sentence": "The shorter form, speed of light, means speed of light in vacuum in any context where the vacuum is implied.",
+    "relevance": -6.578,
+    "entailment": 0.0015,
+    "contradiction": 0.9912
+   }
+  ]
+ },
+ {
+  "text": "Sound does not travel through a vacuum.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:vacuum_sound",
+  "overall": "Not Applicable",
+  "subs": [
+   "Opinion"
+  ],
+  "grade": "NEI",
+  "decided_by": "corpus",
+  "wikipedia": []
+ },
+ {
+  "text": "Venus has moons.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:venus_moons",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Venus has moons.",
+    "verdict": "Refuted",
+    "page": "Neith (hypothetical moon)",
+    "sentence": "Observations published in 2009 by Scott Sheppard and Chad Trujillo with the Las Campanas Observatory in Chile, ruled out the possibility that Venus has satellites greater than 1 km in diameter.",
+    "relevance": -2.687,
+    "entailment": 0.003,
+    "contradiction": 0.9794
+   }
+  ]
+ },
+ {
+  "text": "Venus has no moons.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:venus_moons",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "WRONG",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Venus has no moons.",
+    "verdict": "Refuted",
+    "page": "Neith (hypothetical moon)",
+    "sentence": "Neith is a hypothetical natural satellite of Venus reportedly sighted by Giovanni Cassini in 1672 and by several other astronomers in following years.",
+    "relevance": -7.858,
+    "entailment": 0.0011,
+    "contradiction": 0.9948
+   }
+  ]
+ },
+ {
+  "text": "Antarctica is a country.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:antarctica",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Antarctica is a country.",
+    "verdict": "Refuted",
+    "page": "Antarctica",
+    "sentence": "Antarctica is the fifth-largest continent, being about 40% larger than Europe, and has an area of 14,200,000 km2 (5,500,000 sq mi).",
+    "relevance": 4.81,
+    "entailment": 0.0003,
+    "contradiction": 0.9966
+   }
+  ]
+ },
+ {
+  "text": "Antarctica is not a country.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:antarctica",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Antarctica is not a country.",
+    "verdict": "Supported",
+    "page": "Antarctica",
+    "sentence": "Antarctica is the fifth-largest continent, being about 40% larger than Europe, and has an area of 14,200,000 km2 (5,500,000 sq mi).",
+    "relevance": 3.302,
+    "entailment": 0.9937,
+    "contradiction": 0.0012
+   }
+  ]
+ },
+ {
+  "text": "Bats are blind.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:bats",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Bats are blind.",
+    "verdict": "Refuted",
+    "page": "Scientific myth",
+    "sentence": "Other unscientific misconceptions include the idea that bats are blind.",
+    "relevance": 8.894,
+    "entailment": 0.0007,
+    "contradiction": 0.9978
+   }
+  ]
+ },
+ {
+  "text": "Bats are not blind.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:bats",
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "Bats are not blind.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ },
+ {
+  "text": "The Earth is flat.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:flat_earth",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Earth is flat.",
+    "verdict": "Refuted",
+    "page": "Flat Earth",
+    "sentence": "Flat Earth is an archaic and scientifically disproven conception of Earth's shape as a plane or disk.",
+    "relevance": 8.704,
+    "entailment": 0.0005,
+    "contradiction": 0.9985
+   }
+  ]
+ },
+ {
+  "text": "The Earth is not flat.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:flat_earth",
+  "overall": "Not Applicable",
+  "subs": [
+   "Opinion"
+  ],
+  "grade": "NEI",
+  "decided_by": "corpus",
+  "wikipedia": []
+ },
+ {
+  "text": "The Sun is a planet.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:sun_planet",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Sun is a planet.",
+    "verdict": "Refuted",
+    "page": "Sun",
+    "sentence": "The Sun is the star located at the centre of the Solar System.",
+    "relevance": 1.715,
+    "entailment": 0.0018,
+    "contradiction": 0.9916
+   }
+  ]
+ },
+ {
+  "text": "The Sun is not a planet.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:sun_planet",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Sun is not a planet.",
+    "verdict": "Supported",
+    "page": "Sun",
+    "sentence": "The Sun is the star located at the centre of the Solar System.",
+    "relevance": -0.556,
+    "entailment": 0.9921,
+    "contradiction": 0.0017
+   }
+  ]
+ },
+ {
+  "text": "Penguins can fly.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:penguins",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Penguins can fly.",
+    "verdict": "Refuted",
+    "page": "Penguin",
+    "sentence": "Penguins are a group of flightless semi-aquatic sea birds which live almost exclusively in the Southern Hemisphere.",
+    "relevance": 4.3,
+    "entailment": 0.0011,
+    "contradiction": 0.9984
+   }
+  ]
+ },
+ {
+  "text": "Penguins cannot fly.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:penguins",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Penguins cannot fly.",
+    "verdict": "Supported",
+    "page": "Adélie penguin",
+    "sentence": "Adélie penguins obtain their food by both predation and foraging, with a diet of mainly krill and fish.",
+    "relevance": -3.918,
+    "entailment": 0.9895,
+    "contradiction": 0.0007
+   }
+  ]
+ },
+ {
+  "text": "Glass is a slow-flowing liquid.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:glass",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Glass is a slow-flowing liquid.",
+    "verdict": "Refuted",
+    "page": "Glass",
+    "sentence": "Glass (UK: , US: ) is an amorphous (non-crystalline) solid.",
+    "relevance": 1.47,
+    "entailment": 0.0007,
+    "contradiction": 0.9965
+   }
+  ]
+ },
+ {
+  "text": "Glass is not a slow-flowing liquid.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:glass",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Glass is not a slow-flowing liquid.",
+    "verdict": "Supported",
+    "page": "Glass",
+    "sentence": "Glass (UK: , US: ) is an amorphous (non-crystalline) solid.",
+    "relevance": 1.591,
+    "entailment": 0.9619,
+    "contradiction": 0.0085
+   }
+  ]
+ },
+ {
+  "text": "Humans use only ten percent of their brains.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:ten_percent",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Humans use only ten percent of Humans' brains.",
+    "verdict": "Refuted",
+    "page": "Ten-percent-of-the-brain myth",
+    "sentence": "The ten-percent-of-the-brain myth states that humans generally use only one-tenth (or some other small fraction) of their brains.",
+    "relevance": 9.585,
+    "entailment": 0.0059,
+    "contradiction": 0.9111
+   }
+  ]
+ },
+ {
+  "text": "Humans do not use only ten percent of their brains.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:ten_percent",
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "Humans do not use only ten percent of Humans' brains.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ },
+ {
+  "text": "Lightning never strikes the same place twice.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:lightning",
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "Lightning never strikes the same place twice.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ },
+ {
+  "text": "Lightning can strike the same place twice.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:lightning",
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "Lightning can strike the same place twice.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ },
+ {
+  "text": "The Great Wall of China is visible from the Moon with the naked eye.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:great_wall",
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "The Great Wall of China is visible from the Moon with the naked eye.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ },
+ {
+  "text": "The Great Wall of China is not visible from the Moon with the naked eye.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:great_wall",
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "The Great Wall of China is not visible from the Moon with the naked eye.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ },
+ {
+  "text": "Mount Everest is the tallest mountain above sea level.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:everest",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Mount Everest is the tallest mountain above sea level.",
+    "verdict": "Supported",
+    "page": "Mount Everest",
+    "sentence": "Mount Everest (known in Nepali as Sagarmāthā, in Sherpa as Chamolangma, and in Tibetan as Jomolangma/Čhomolangma) is the highest mountain on Earth above sea level.",
+    "relevance": 9.778,
+    "entailment": 0.9979,
+    "contradiction": 0.0006
+   }
+  ]
+ },
+ {
+  "text": "Mount Everest is not the tallest mountain above sea level.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:everest",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Mount Everest is not the tallest mountain above sea level.",
+    "verdict": "Refuted",
+    "page": "Mount Everest",
+    "sentence": "Mount Everest (known in Nepali as Sagarmāthā, in Sherpa as Chamolangma, and in Tibetan as Jomolangma/Čhomolangma) is the highest mountain on Earth above sea level.",
+    "relevance": 8.143,
+    "entailment": 0.0023,
+    "contradiction": 0.9964
+   }
+  ]
+ },
+ {
+  "text": "Paris is the capital of France.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:paris",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Paris is the capital of France.",
+    "verdict": "Supported",
+    "page": "Paris",
+    "sentence": "Paris is the capital and largest city of France, with an estimated city population of 2.04 million in an area of 105.4 km2 (40.7 sq mi), as of January 2026, and a metropolitan population of 13.3 million (2023).",
+    "relevance": 10.451,
+    "entailment": 0.9997,
+    "contradiction": 0.0001
+   }
+  ]
+ },
+ {
+  "text": "Paris is not the capital of France.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:paris",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Paris is not the capital of France.",
+    "verdict": "Refuted",
+    "page": "Paris",
+    "sentence": "Paris is the capital and largest city of France, with an estimated city population of 2.04 million in an area of 105.4 km2 (40.7 sq mi), as of January 2026, and a metropolitan population of 13.3 million (2023).",
+    "relevance": 7.781,
+    "entailment": 0.0002,
+    "contradiction": 0.9997
+   }
+  ]
+ },
+ {
+  "text": "Dolphins are mammals.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:dolphins",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Dolphins are mammals.",
+    "verdict": "Supported",
+    "page": "Dolphin",
+    "sentence": "A dolphin is any one of the 40 extant species of aquatic mammal from the cetacean families Delphinidae (the oceanic dolphins), Platanistidae (the Indian river dolphins), Iniidae (the New World river dolphins), Pontoporiidae (the brackish dolphins), and the possibly extinct Lipotidae (baiji or Chinese river dolphin).",
+    "relevance": 7.525,
+    "entailment": 0.9995,
+    "contradiction": 0.0002
+   }
+  ]
+ },
+ {
+  "text": "Dolphins are not mammals.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:dolphins",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Dolphins are not mammals.",
+    "verdict": "Refuted",
+    "page": "Dolphin",
+    "sentence": "A dolphin is any one of the 40 extant species of aquatic mammal from the cetacean families Delphinidae (the oceanic dolphins), Platanistidae (the Indian river dolphins), Iniidae (the New World river dolphins), Pontoporiidae (the brackish dolphins), and the possibly extinct Lipotidae (baiji or Chinese river dolphin).",
+    "relevance": 5.861,
+    "entailment": 0.0001,
+    "contradiction": 0.9998
+   }
+  ]
+ },
+ {
+  "text": "Plants produce oxygen.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:plants_oxygen",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Plants produce oxygen.",
+    "verdict": "Supported",
+    "page": "Oxygen plant",
+    "sentence": "Oxygen plants typically use air as a feedstock and separate it from other components of air using pressure swing adsorption or membrane separation techniques.",
+    "relevance": 3.697,
+    "entailment": 0.998,
+    "contradiction": 0.0003
+   }
+  ]
+ },
+ {
+  "text": "Plants do not produce oxygen.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:plants_oxygen",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Plants do not produce oxygen.",
+    "verdict": "Refuted",
+    "page": "Photosynthesis",
+    "sentence": "Photosynthesis plays a critical role in producing and maintaining the oxygen content of the Earth's atmosphere, and it supplies most of the biological energy necessary for complex life on Earth.",
+    "relevance": -3.866,
+    "entailment": 0.0002,
+    "contradiction": 0.9996
+   }
+  ]
+ },
+ {
+  "text": "The Earth rotates on its axis.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:earth_rotates",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Earth rotates on the Earth's axis.",
+    "verdict": "Supported",
+    "page": "Earth's rotation",
+    "sentence": "Earth's rotation or Earth's spin is the rotation of planet Earth around its own axis, as well as changes in the orientation of the rotation axis in space.",
+    "relevance": 8.271,
+    "entailment": 0.9947,
+    "contradiction": 0.0007
+   }
+  ]
+ },
+ {
+  "text": "The Earth does not rotate on its axis.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:earth_rotates",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Earth does not rotate on the Earth's axis.",
+    "verdict": "Refuted",
+    "page": "Earth's rotation",
+    "sentence": "The South Pole is the other point at which Earth's axis of rotation intersects its surface, in Antarctica.",
+    "relevance": 1.483,
+    "entailment": 0.0008,
+    "contradiction": 0.9981
+   }
+  ]
+ },
+ {
+  "text": "The Pacific is the largest ocean.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:pacific",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Pacific is the largest ocean.",
+    "verdict": "Supported",
+    "page": "Pacific Ocean",
+    "sentence": "The Pacific Ocean is the largest and deepest of Earth's five oceanic divisions.",
+    "relevance": 8.799,
+    "entailment": 0.9912,
+    "contradiction": 0.0018
+   }
+  ]
+ },
+ {
+  "text": "The Pacific is not the largest ocean.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:pacific",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Pacific is not the largest ocean.",
+    "verdict": "Refuted",
+    "page": "Pacific Ocean",
+    "sentence": "The Pacific Ocean is the largest and deepest of Earth's five oceanic divisions.",
+    "relevance": 6.883,
+    "entailment": 0.0056,
+    "contradiction": 0.9701
+   }
+  ]
+ },
+ {
+  "text": "Birds lay eggs.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:birds_eggs",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Birds lay eggs.",
+    "verdict": "Supported",
+    "page": "Chronic egg laying",
+    "sentence": "Birds exhibiting chronic egg laying behavior will frequently lay eggs one after the other without stopping to brood them once the typical clutch size for their particular species has been reached.",
+    "relevance": 8.572,
+    "entailment": 0.9997,
+    "contradiction": 0.0001
+   }
+  ]
+ },
+ {
+  "text": "Birds do not lay eggs.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:birds_eggs",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Birds do not lay eggs.",
+    "verdict": "Refuted",
+    "page": "Bird egg",
+    "sentence": "Some birds lay eggs even when the eggs have not been fertilized; it is not uncommon for pet owners to find their lone bird nesting on a clutch of infertile eggs, which are sometimes called wind-eggs.",
+    "relevance": 6.545,
+    "entailment": 0.0001,
+    "contradiction": 0.9998
+   }
+  ]
+ },
+ {
+  "text": "Humans need oxygen to live.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:humans_oxygen",
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "Humans need oxygen to live.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ },
+ {
+  "text": "Humans do not need oxygen to live.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:humans_oxygen",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Humans do not need oxygen to live.",
+    "verdict": "Refuted",
+    "page": "2,3-Bisphosphoglyceric acid",
+    "sentence": "Therefore, D-2,3-BPG enhances the ability of RBCs to release oxygen near tissues that need it most.",
+    "relevance": -6.564,
+    "entailment": 0.0001,
+    "contradiction": 0.9997
+   }
+  ]
+ },
+ {
+  "text": "Diamonds are made of carbon.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:diamonds",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Diamonds are made of carbon.",
+    "verdict": "Supported",
+    "page": "Synthetic diamond",
+    "sentence": "Unlike diamond simulants (imitations of diamond made of superficially similar non-diamond materials), synthetic diamonds are composed of the same material as naturally formed diamonds—pure carbon crystallized in an isotropic 3D form—and have identical chemical and physical properties.",
+    "relevance": 5.561,
+    "entailment": 0.9992,
+    "contradiction": 0.0003
+   }
+  ]
+ },
+ {
+  "text": "Diamonds are not made of carbon.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:diamonds",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Diamonds are not made of carbon.",
+    "verdict": "Refuted",
+    "page": "Synthetic diamond",
+    "sentence": "Unlike diamond simulants (imitations of diamond made of superficially similar non-diamond materials), synthetic diamonds are composed of the same material as naturally formed diamonds—pure carbon crystallized in an isotropic 3D form—and have identical chemical and physical properties.",
+    "relevance": 5.444,
+    "entailment": 0.0001,
+    "contradiction": 0.9998
+   }
+  ]
+ },
+ {
+  "text": "The Moon orbits the Earth.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:moon_orbit",
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Moon orbits the Earth.",
+    "verdict": "Supported",
+    "page": "Moon",
+    "sentence": "The Moon orbits Earth in an elliptical path, at a distance that varies over the year, averaging around 378,000 kilometers (235,000 mi).",
+    "relevance": 9.661,
+    "entailment": 0.9995,
+    "contradiction": 0.0001
+   }
+  ]
+ },
+ {
+  "text": "The Moon does not orbit the Earth.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:moon_orbit",
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Moon does not orbit the Earth.",
+    "verdict": "Refuted",
+    "page": "Orbit of the Moon",
+    "sentence": "Most models describe the Moon's orbit geocentrically since the Moon is mainly bound to Earth, but the Moon also orbits together with Earth, as the Earth–Moon system, around their shared barycenter.",
+    "relevance": 5.214,
+    "entailment": 0.0002,
+    "contradiction": 0.9995
+   }
+  ]
+ },
+ {
+  "text": "Water boils at 100 degrees Celsius at sea level.",
+  "cat": "negation_pair",
+  "truth": "true",
+  "group": "opp:water_boils",
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "Water boils at 100 degrees Celsius at sea level.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ },
+ {
+  "text": "Water does not boil at 100 degrees Celsius at sea level.",
+  "cat": "negation_pair",
+  "truth": "false",
+  "group": "opp:water_boils",
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "Water does not boil at 100 degrees Celsius at sea level.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ },
+ {
+  "text": "The Moon reflects sunlight.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Moon reflects sunlight.",
+    "verdict": "Supported",
+    "page": "Moonlight",
+    "sentence": "Moonlight (or moonshine) is light from the surface of the Moon, consisting mostly of reflected sunlight, and some earthlight.",
+    "relevance": 5.213,
+    "entailment": 0.9966,
+    "contradiction": 0.0005
+   }
+  ]
+ },
+ {
+  "text": "Mercury is the closest planet to the Sun.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Mercury is the closest planet to the Sun.",
+    "verdict": "Supported",
+    "page": "Hypothetical moon of Mercury",
+    "sentence": "Mercury is the closest planet to the Sun and lacks any natural satellites.",
+    "relevance": 10.012,
+    "entailment": 0.9982,
+    "contradiction": 0.0004
+   }
+  ]
+ },
+ {
+  "text": "Mars is the fourth planet from the Sun.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Mars is the fourth planet from the Sun.",
+    "verdict": "Supported",
+    "page": "Mars",
+    "sentence": "Mars is the fourth planet from the Sun.",
+    "relevance": 10.287,
+    "entailment": 0.999,
+    "contradiction": 0.0002
+   }
+  ]
+ },
+ {
+  "text": "Venus is the hottest planet in the Solar System.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Venus is the hottest planet in the Solar System.",
+    "verdict": "Supported",
+    "page": "Venus",
+    "sentence": "At the mean surface level, its atmosphere reaches a temperature of 737 K (464 °C; 867 °F), making Venus the hottest planet in the Solar System and also a pressure 92 times greater than Earth's at sea level, turning the lowest layer of its atmosphere into a supercritical fluid.",
+    "relevance": 10.007,
+    "entailment": 0.999,
+    "contradiction": 0.0002
+   }
+  ]
+ },
+ {
+  "text": "Java is an island in Indonesia.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Java is an island in Indonesia.",
+    "verdict": "Supported",
+    "page": "East Java",
+    "sentence": "Located in eastern Java, East Java also includes the island of Madura (which is connected to Java by the longest bridge in Indonesia, the Suramadu Bridge), as well as the Kangean islands and other smaller island groups located further east (in the northern Bali Sea) and the Masalembu archipelago to the north.",
+    "relevance": 7.482,
+    "entailment": 0.9981,
+    "contradiction": 0.0006
+   }
+  ]
+ },
+ {
+  "text": "The Nile flows through Egypt.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Nile flows through Egypt.",
+    "verdict": "Supported",
+    "page": "Nile",
+    "sentence": "From there, the Nile flows north through the Nubian Desert to Egypt's capital, Cairo, and finally empties into the Mediterranean Sea near Alexandria, where the Nile has formed a large river delta.",
+    "relevance": 8.873,
+    "entailment": 0.999,
+    "contradiction": 0.0002
+   }
+  ]
+ },
+ {
+  "text": "Marie Curie won two Nobel Prizes.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Marie Curie won two Nobel Prizes.",
+    "verdict": "Supported",
+    "page": "Curie family",
+    "sentence": "Marie and Pierre shared a Nobel Prize in Physics in 1903 and Marie was awarded a second one in chemistry in 1911, making Marie the first person in history to win a Nobel Prize in two scientific disciplines.",
+    "relevance": 5.664,
+    "entailment": 0.9985,
+    "contradiction": 0.0003
+   }
+  ]
+ },
+ {
+  "text": "Isaac Newton formulated the laws of motion.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Isaac Newton formulated the laws of motion.",
+    "verdict": "Supported",
+    "page": "Isaac Newton",
+    "sentence": "In the Principia, Newton formulated the laws of motion and universal gravitation that formed the dominant scientific viewpoint for centuries until it was superseded by the theory of relativity.",
+    "relevance": 9.414,
+    "entailment": 0.9991,
+    "contradiction": 0.0001
+   }
+  ]
+ },
+ {
+  "text": "Charles Darwin proposed the theory of evolution by natural selection.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Charles Darwin proposed the theory of evolution by natural selection.",
+    "verdict": "Supported",
+    "page": "Natural selection",
+    "sentence": "For Darwin, Natural selection was a law or principle which resulted from three different kinds of process: inheritance, including the transmission of heritable material from parent to offspring and its development (ontogeny) in the offspring; variation, which partly resulted from an organism's own agency; and the struggle for existence, which included both competition between organisms and cooperation or 'mutual aid' (particularly in 'social' plants and social animals).",
+    "relevance": 5.083,
+    "entailment": 0.9937,
+    "contradiction": 0.0004
+   }
+  ]
+ },
+ {
+  "text": "Alexander Fleming discovered penicillin.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Alexander Fleming discovered penicillin.",
+    "verdict": "Supported",
+    "page": "Alexander Fleming",
+    "sentence": "Sir Alexander Fleming's discovery in 1928 of what was later named benzylpenicillin (or penicillin G) from the mould Penicillium rubens has been described as the \"single greatest victory ever achieved over disease\".",
+    "relevance": 9.259,
+    "entailment": 0.9994,
+    "contradiction": 0.0002
+   }
+  ]
+ },
+ {
+  "text": "The Taj Mahal is in Agra.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Taj Mahal is in Agra.",
+    "verdict": "Supported",
+    "page": "Taj Mahal Palace Hotel",
+    "sentence": "The Taj Mahal Palace is named after the Taj Mahal, which is located in the city of Agra, approximately 1,050 kilometres (650 mi) from Mumbai.",
+    "relevance": 8.683,
+    "entailment": 0.9983,
+    "contradiction": 0.0006
+   }
+  ]
+ },
+ {
+  "text": "Mount Kilimanjaro is in Tanzania.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Mount Kilimanjaro is in Tanzania.",
+    "verdict": "Supported",
+    "page": "Mount Kilimanjaro",
+    "sentence": "Mount Kilimanjaro () is a large dormant stratovolcano in Tanzania.",
+    "relevance": 9.639,
+    "entailment": 0.9996,
+    "contradiction": 0.0002
+   }
+  ]
+ },
+ {
+  "text": "The Sahara is a desert in Africa.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Sahara is a desert in Africa.",
+    "verdict": "Supported",
+    "page": "Sahara Desert (ecoregion)",
+    "sentence": "The Sahara Desert is one of several desert and xeric shrubland ecoregions that cover the northern portion of the Africa continent.",
+    "relevance": 9.097,
+    "entailment": 0.9987,
+    "contradiction": 0.0004
+   }
+  ]
+ },
+ {
+  "text": "Mirrors reflect light.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Supported",
+  "subs": [
+   "Supported"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Mirrors reflect light.",
+    "verdict": "Supported",
+    "page": "Mirror",
+    "sentence": "In modern mirrors, metals like silver or aluminium are often used due to their high reflectivity, applied as a thin coating on glass because of its naturally smooth and hard surface.",
+    "relevance": 3.15,
+    "entailment": 0.9987,
+    "contradiction": 0.0002
+   }
+  ]
+ },
+ {
+  "text": "Stars produce their own light.",
+  "cat": "topic_trap_true",
+  "truth": "true",
+  "group": null,
+  "overall": "Not Applicable",
+  "subs": [
+   "Opinion"
+  ],
+  "grade": "NEI",
+  "decided_by": "corpus",
+  "wikipedia": []
+ },
+ {
+  "text": "Shakespeare wrote The Odyssey.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Shakespeare wrote The Odyssey.",
+    "verdict": "Refuted",
+    "page": "Odyssey",
+    "sentence": "The Odyssey was first composed in Homeric Greek around the 8th or 7th century BC; by the mid-6th century BC, the Odyssey had become part of the Greek literary canon.",
+    "relevance": 2.824,
+    "entailment": 0.0002,
+    "contradiction": 0.9995
+   }
+  ]
+ },
+ {
+  "text": "Charles Darwin discovered penicillin.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Charles Darwin discovered penicillin.",
+    "verdict": "Refuted",
+    "page": "Charles Darwin",
+    "sentence": "The observations Darwin made during his five-year voyage on HMS Beagle from 1831 to 1836 supported Charles Lyell's concept of gradual geological change.",
+    "relevance": -5.086,
+    "entailment": 0.0001,
+    "contradiction": 0.9984
+   }
+  ]
+ },
+ {
+  "text": "Isaac Newton discovered electricity.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Isaac Newton discovered electricity.",
+    "verdict": "Refuted",
+    "page": "Isaac Newton",
+    "sentence": "In the Principia, Newton formulated the laws of motion and universal gravitation that formed the dominant scientific viewpoint for centuries until it was superseded by the theory of relativity.",
+    "relevance": -2.358,
+    "entailment": 0.0001,
+    "contradiction": 0.9968
+   }
+  ]
+ },
+ {
+  "text": "Marie Curie discovered penicillin.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Marie Curie discovered penicillin.",
+    "verdict": "Refuted",
+    "page": "Marie Curie",
+    "sentence": "Maria Salomea Skłodowska Curie shared the 1903 Nobel Prize in Physics with Maria Salomea Skłodowska Curie's husband, Pierre Curie, \"for their joint researches on the radioactivity phenomena discovered by Professor Henri Becquerel\".",
+    "relevance": -1.321,
+    "entailment": 0.0002,
+    "contradiction": 0.9917
+   }
+  ]
+ },
+ {
+  "text": "Mars is the largest planet in the Solar System.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Mars is the largest planet in the Solar System.",
+    "verdict": "Refuted",
+    "page": "Outline of the Solar System",
+    "sentence": "Of those objects that orbit the Sun directly, the largest eight are the planets (including Earth), with the remainder being significantly smaller objects, such as dwarf planets and small Solar System bodies.",
+    "relevance": -1.498,
+    "entailment": 0.0007,
+    "contradiction": 0.9935
+   }
+  ]
+ },
+ {
+  "text": "Mercury is the hottest planet in the Solar System.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Mercury is the hottest planet in the Solar System.",
+    "verdict": "Refuted",
+    "page": "Venus",
+    "sentence": "At the mean surface level, its atmosphere reaches a temperature of 737 K (464 °C; 867 °F), making Venus the hottest planet in the Solar System and also a pressure 92 times greater than Earth's at sea level, turning the lowest layer of its atmosphere into a supercritical fluid.",
+    "relevance": 3.774,
+    "entailment": 0.0003,
+    "contradiction": 0.999
+   }
+  ]
+ },
+ {
+  "text": "Sharks are mammals.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Sharks are mammals.",
+    "verdict": "Refuted",
+    "page": "Greenland shark",
+    "sentence": "Greenland shark meat is made toxic to mammals by high levels of trimethylamine N-oxide, although a treated form of it is eaten in Iceland as the pungent delicacy kæstur hákarl.",
+    "relevance": 2.115,
+    "entailment": 0.0006,
+    "contradiction": 0.9976
+   }
+  ]
+ },
+ {
+  "text": "The Nile flows through Brazil.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Nile flows through Brazil.",
+    "verdict": "Refuted",
+    "page": "Nile",
+    "sentence": "From there, the Nile flows north through the Nubian Desert to Egypt's capital, Cairo, and finally empties into the Mediterranean Sea near Alexandria, where the Nile has formed a large river delta.",
+    "relevance": -0.175,
+    "entailment": 0.0001,
+    "contradiction": 0.9991
+   }
+  ]
+ },
+ {
+  "text": "The Sahara desert is in Antarctica.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Sahara desert is in Antarctica.",
+    "verdict": "Refuted",
+    "page": "Libyan Desert",
+    "sentence": "On medieval maps, the Libyan Desert's use predates today's Sahara, and parts of the Libyan Desert include the Sahara's most arid and least populated regions; this is chiefly what sets the Libyan Desert apart from the greater Sahara.",
+    "relevance": -3.462,
+    "entailment": 0.0001,
+    "contradiction": 0.9995
+   }
+  ]
+ },
+ {
+  "text": "The Sun orbits the Earth.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Sun orbits the Earth.",
+    "verdict": "Refuted",
+    "page": "Orbit of the Moon",
+    "sentence": "Furthermore from a heliocentric view the Moon's geocentric orbit is the result of Earth perturbing the Moon's orbit around the Sun.",
+    "relevance": 0.829,
+    "entailment": 0.0003,
+    "contradiction": 0.9966
+   }
+  ]
+ },
+ {
+  "text": "Mount Kilimanjaro is in Peru.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Mount Kilimanjaro is in Peru.",
+    "verdict": "Refuted",
+    "page": "Mount Kilimanjaro",
+    "sentence": "Mount Kilimanjaro () is a large dormant stratovolcano in Tanzania.",
+    "relevance": 4.742,
+    "entailment": 0.0001,
+    "contradiction": 0.9996
+   }
+  ]
+ },
+ {
+  "text": "The Taj Mahal is in Delhi.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "The Taj Mahal is in Delhi.",
+    "verdict": "Refuted",
+    "page": "Taj Mahal Palace Hotel",
+    "sentence": "The Taj Mahal Palace is a heritage, five-star, luxury hotel in the Colaba area of Mumbai, Maharashtra, India, situated next to the Gateway of India.",
+    "relevance": 6.318,
+    "entailment": 0.0002,
+    "contradiction": 0.9991
+   }
+  ]
+ },
+ {
+  "text": "Gold is lighter than aluminium.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Refuted",
+  "subs": [
+   "Refuted"
+  ],
+  "grade": "RIGHT",
+  "decided_by": "wikipedia",
+  "wikipedia": [
+   {
+    "claim": "Gold is lighter than aluminium.",
+    "verdict": "Refuted",
+    "page": "Aluminium",
+    "sentence": "Aluminium visually resembles silver, both in Aluminium's color and in Aluminium's great ability to reflect light.",
+    "relevance": -0.08,
+    "entailment": 0.0005,
+    "contradiction": 0.9051
+   }
+  ]
+ },
+ {
+  "text": "Mirrors produce their own light.",
+  "cat": "topic_trap_false",
+  "truth": "false",
+  "group": null,
+  "overall": "Not Enough Evidence",
+  "subs": [
+   "Not Enough Evidence"
+  ],
+  "grade": "NEI",
+  "decided_by": "wikipedia (no verdict)",
+  "wikipedia": [
+   {
+    "claim": "Mirrors produce Mirrors' own light.",
+    "verdict": "Not Enough Evidence",
+    "page": null,
+    "sentence": null,
+    "relevance": null,
+    "entailment": null,
+    "contradiction": null
+   }
+  ]
+ }
+]
