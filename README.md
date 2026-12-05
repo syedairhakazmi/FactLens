@@ -13,7 +13,7 @@ A fact-checking system built as a Final Year Project at FAST-NUCES Islamabad. Yo
 2. **Resolves coreferences** - replaces pronouns with the nouns they refer to (e.g. "He said it" → "Elon Musk said the tweet")
 3. **Classifies claims** - separates facts, opinions, questions, and non-checkable fragments
 4. **Decomposes compound claims** - splits multi-part sentences into individual checkable claims
-5. **Dual-track evidence retrieval** - queries native Urdu corpus (15,000+ passages) using Urdu BM25Plus + dense embeddings for regional claims, with cross-lingual fallback to global English benchmarks (FEVER, SciFact, AVeriTeC)
+5. **Dual-track evidence retrieval** - queries native Urdu corpus (13,500+ passages) using Urdu BM25Plus + dense embeddings for regional claims, with cross-lingual fallback to global English benchmarks (FEVER, SciFact, AVeriTeC)
 6. **Verifies each claim** - a DeBERTa-v3 NLI cross-encoder decides Supported / Refuted / Not Enough Evidence
 7. **Aggregates verdict** - combines results from all sub-claims into one overall verdict
 8. **Returns bilingual output** - if the input was Urdu, verdicts and reasons are shown in Urdu too
@@ -28,7 +28,7 @@ A fact-checking system built as a Final Year Project at FAST-NUCES Islamabad. Yo
 | Claims Detector | `backend/app/claims/` | Classifies each sentence as Fact, Opinion, Question, or Non-Checkable |
 | Coreference Resolver | `backend/app/coreference/` | Links pronouns to their referents using LingMessCoref |
 | Claim Decomposer | `backend/app/decomposition/` | Splits compound sentences into atomic claims |
-| Retriever | `backend/app/retrieval/` | BM25Plus + BAAI/bge-base dense embeddings, Urdu preprocessor, and 15,000+ passage Urdu corpus |
+| Retriever | `backend/app/retrieval/` | BM25Plus + BAAI/bge-base dense embeddings, Urdu preprocessor, and 13,500+ passage Urdu corpus |
 | Verifier | `backend/app/verification/` | DeBERTa-v3-large NLI model - gives Supported / Refuted / Not Enough Evidence |
 | Translator | `backend/app/translation/` | Detects Urdu script, translates via MyMemory API, maps verdicts to Urdu |
 
@@ -41,7 +41,7 @@ A fact-checking system built as a Final Year Project at FAST-NUCES Islamabad. Yo
 - **SciFact** - scientific abstracts and biomedical claims
 - **AVeriTeC** - real-world web claims with multi-hop reasoning
 
-### Native Urdu Corpus (15,000+ passages)
+### Native Urdu Corpus (13,500+ passages)
 - **Urdu-News-Augmented Dataset** (Dr. Maaz Amjad - BBC Urdu, Jang, Express)
 - **UrduFactCheck** (MBZUAI verified fact checks)
 - **Urdu-Large-language-dataset** (ULNC regional and national coverage)
