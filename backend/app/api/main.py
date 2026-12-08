@@ -71,6 +71,8 @@ app.add_middleware (
 
 from app.live.router import router as live_router
 app.include_router (live_router)
+from app.workspace_router import router as workspace_router
+app.include_router (workspace_router)
 
 def _load_all_models ():
     # load the models at startup instead of inside the first analysis, which otherwise spends its first ~2 minutes of the

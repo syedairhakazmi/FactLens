@@ -3,9 +3,10 @@ import { createPortal, flushSync } from "react-dom";
 import LiveFactCheck from "./LiveFactCheck.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import PresentationToggle from "./PresentationToggle.jsx";
+import SharedWorkspace from "./SharedWorkspace.jsx";
 const FactLensWorld = lazy(() => import("./FactLensWorld.jsx"));
 const EvidenceJourney = lazy(() => import("./EvidenceJourney.jsx"));
-import { C, DISPLAY, BODY, MONO } from "./theme.js";
+import { C, DISPLAY, BODY, MONO, getTheme, setTheme, useTheme } from "./theme.js";
 import {
   ChevronDown, ChevronRight, X, Play,
   CheckCircle2, XCircle, HelpCircle, ArrowLeft, Loader2,
@@ -13,7 +14,7 @@ import {
   ArrowRight, Settings2, Link2, RefreshCw, MessageSquare, Copy, Check,
   Command, Mic, Upload, Volume2, Square, Languages, Circle, MinusCircle,
   Landmark, FlaskConical, Syringe, Plus, ExternalLink, ShieldCheck,
-  Bookmark, FolderOpen, Trash2, Search, Printer, Network, Activity, UsersRound,
+  Bookmark, FolderOpen, Trash2, Search, Printer, Network, Activity, UsersRound, Radio,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -49,6 +50,16 @@ const HATE_STORY_EXAMPLES = [
 ];
 
 const SAVED_CASES_STORAGE_KEY = "factlens.savedCases.v1";
+const SHARED_WORKSPACE_STORAGE_KEY = "factlens.sharedWorkspace.v1";
+const API_BASE = import.meta.env.VITE_API_URL || (typeof window !== "undefined"
+  ? `${window.location.protocol}//${window.location.hostname}:8000`
+  : "http://localhost:8000");
+
+function getInitialWorkspaceId() {
+  if (typeof window === "undefined") return "";
+  const fromUrl = new URLSearchParams(window.location.search).get("workspace");
+  return fromUrl || "";
+}
 
 const MOCK_RESPONSES = {
   coref: {
@@ -1027,6 +1038,7 @@ function MegaMenuNav({ onAction, onOpenCases, caseCount }) {
             <div
               className="fl-mega-feature p-5 rounded-2xl flex flex-col justify-between relative overflow-hidden"
               style={{
+                background: "linear-gradient(145deg, color-mix(in srgb, var(--fl-brand-soft) 78%, var(--fl-paper-raised)), color-mix(in srgb, var(--fl-brand-soft) 36%, var(--fl-paper-raised)))",
                 border: `1px solid ${C.lineStrong}`,
               }}
             >
@@ -1437,7 +1449,7 @@ function FactLensStorySection({ onFactStory, onHateStory }) {
   );
 }
 
-function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, setMode, onOpenCases, caseCount }) {
+function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, setMode, onOpenCases, caseCount, audioLang, setAudioLang, audioStatus, setAudioStatus }) {
   const [animatedPlaceholder, setAnimatedPlaceholder] = useState(INPUT_EXAMPLES[0]);
   const [inputFocused, setInputFocused] = useState(false);
   const fileInputRef = useRef(null);
@@ -1497,11 +1509,29 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
 
   // Live Audio Speech Recognition State
   const [isRecording, setIsRecording] = useState(false);
-  const [audioLang, setAudioLang] = useState("en-US");
-  const [audioStatus, setAudioStatus] = useState("");
+  const remoteRecording = !isRecording && /Microphone Active|Microphone active|مائیک فعال ہے/i.test(audioStatus);
+  const [audioPlayback, setAudioPlayback] = useState(null);
+  const audioPlaybackUrlRef = useRef("");
   const [uploadedAudioName, setUploadedAudioName] = useState(null);
   const [audioBusy, setAudioBusy] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+
+  const clearAudioPlayback = () => {
+    if (audioPlaybackUrlRef.current) URL.revokeObjectURL(audioPlaybackUrlRef.current);
+    audioPlaybackUrlRef.current = "";
+    setAudioPlayback(null);
+  };
+
+  const setAudioPlaybackFromBlob = (blob, name) => {
+    if (audioPlaybackUrlRef.current) URL.revokeObjectURL(audioPlaybackUrlRef.current);
+    const url = URL.createObjectURL(blob);
+    audioPlaybackUrlRef.current = url;
+    setAudioPlayback({ url, name });
+  };
+
+  useEffect(() => () => {
+    if (audioPlaybackUrlRef.current) URL.revokeObjectURL(audioPlaybackUrlRef.current);
+  }, []);
 
   useEffect(() => {
     if (!isRecording) return undefined;
@@ -1522,6 +1552,12 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
   // Start MediaRecorder for high-fidelity audio capture (English & Urdu)
   const startMediaRecorder = async () => {
     try {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        setAudioStatus("Microphone access needs HTTPS on your phone. This local Wi-Fi address uses HTTP, which the browser blocks for recording.");
+        return;
+      }
+      clearAudioPlayback();
+      setUploadedAudioName(null);
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioChunksRef.current = [];
       const recorder = new MediaRecorder(stream);
@@ -1536,7 +1572,9 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
         stream.getTracks().forEach((track) => track.stop());
         setAudioBusy(true);
         setAudioStatus("Recording ready. Preparing your transcript…");
-        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/wav" });
+        const audioType = recorder.mimeType || audioChunksRef.current.find((chunk) => chunk.type)?.type || "audio/webm";
+        const audioBlob = new Blob(audioChunksRef.current, { type: audioType });
+        setAudioPlaybackFromBlob(audioBlob, "Live microphone recording");
         if (audioBlob.size < 1000) {
           setAudioBusy(false);
           setAudioStatus("Recording was too short. Please speak clearly and try again.");
@@ -1560,7 +1598,6 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
         reader.onloadend = async () => {
           try {
             const base64Audio = String(reader.result).split(",")[1];
-            const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
             const resp = await fetch(`${API_BASE}/api/transcribe`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -1619,7 +1656,13 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
     } catch (err) {
       setAudioBusy(false);
       console.error("Microphone access failed:", err);
-      setAudioStatus("Microphone access failed: Please allow microphone permission in your browser.");
+      if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+        setAudioStatus("Microphone permission was denied. Allow it for FactLens in your browser and device settings, then try again.");
+      } else if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
+        setAudioStatus("No microphone was found on this device.");
+      } else {
+        setAudioStatus(`Microphone access failed${err.name ? ` (${err.name})` : ""}: ${err.message || "Check browser microphone permissions and try again."}`);
+      }
     }
   };
 
@@ -1646,6 +1689,7 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setAudioPlaybackFromBlob(file, file.name);
     setUploadedAudioName(file.name);
     setAudioBusy(true);
     setAudioStatus(`Uploading & transcribing "${file.name}" using Faster Whisper...`);
@@ -1654,8 +1698,6 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
     reader.onload = async () => {
       try {
         const base64Audio = reader.result ? String(reader.result).split(",")[1] : null;
-        const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
-
         const resp = await fetch(`${API_BASE}/api/transcribe`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1816,9 +1858,9 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
                 <Volume2 className="w-3.5 h-3.5 shrink-0" style={{ color: C.brand }} />
                 <span className="truncate">Audio Input</span>
               </span>
-              {isRecording && (
+              {(isRecording || remoteRecording) && (
                 <span className="fl-audio-recording-badge">
-                  <span className="fl-audio-live-dot" /> RECORDING <b>{audioClock(recordingSeconds)}</b>
+                  <span className="fl-audio-live-dot" /> {remoteRecording ? "RECORDING ON LINKED DEVICE" : "RECORDING"} {isRecording && <b>{audioClock(recordingSeconds)}</b>}
                 </span>
               )}
             </div>
@@ -1838,13 +1880,13 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
               <button
                 type="button"
                 onClick={toggleRecording}
-                disabled={audioBusy && !isRecording}
+                disabled={(audioBusy && !isRecording) || remoteRecording}
                 className={`fl-btn fl-audio-action px-3 py-1 text-xs font-semibold ${isRecording ? "is-recording" : ""}`}
                 style={isRecording ? { backgroundColor: C.refuted, color: "#fff", borderColor: C.refuted } : {}}
-                title={isRecording ? "Stop live recording" : "Start live voice dictation"}
+                title={remoteRecording ? "Audio is recording on another connected device" : isRecording ? "Stop live recording" : "Start live voice dictation"}
               >
-                {isRecording ? <Square className="w-3 h-3 fill-current" /> : audioBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" style={{ color: C.brand }} />}
-                <span>{isRecording ? "Stop recording" : audioBusy ? "Transcribing" : "Record speech"}</span>
+                {isRecording ? <Square className="w-3 h-3 fill-current" /> : remoteRecording ? <Radio className="w-3.5 h-3.5" /> : audioBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" style={{ color: C.brand }} />}
+                <span>{isRecording ? "Stop recording" : remoteRecording ? "Recording elsewhere" : audioBusy ? "Transcribing" : "Record speech"}</span>
               </button>
 
               <button
@@ -1874,6 +1916,14 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
               <span className="fl-audio-status-copy"><b>{isRecording ? "Listening to your voice" : audioBusy ? "Preparing transcript" : uploadedAudioName ? "Audio transcription" : "Microphone transcription"}</b><small>{audioStatus}</small></span>
               {isRecording && <span className="fl-audio-wave" aria-hidden="true">{Array.from({ length: 18 }, (_, index) => <i key={index} style={{ "--bar-index": index }} />)}</span>}
               {uploadedAudioName && !isRecording && <span className="fl-audio-filename" title={uploadedAudioName}>{uploadedAudioName}</span>}
+            </div>
+          )}
+
+          {audioPlayback && !isRecording && (
+            <div className="fl-audio-playback">
+              <span className="fl-audio-playback-icon"><Volume2 className="w-4 h-4" /></span>
+              <span className="fl-audio-playback-label"><b>Listen to audio</b><small title={audioPlayback.name}>{audioPlayback.name}</small></span>
+              <audio controls preload="metadata" src={audioPlayback.url} aria-label={`Play back ${audioPlayback.name}`} />
             </div>
           )}
 
@@ -4881,10 +4931,10 @@ function DualLensOverview({ factCheck, hateSpeech, onSelect }) {
   );
 }
 
-function ResultsScreen({ originalText, results, onReset, onCopied, comparison, compareBusy, onCompare, onSaveCase, isSaved, onOpenCases, onReviewFeedback }) {
+function ResultsScreen({ originalText, results, onReset, onCopied, comparison, compareBusy, onCompare, onSaveCase, isSaved, onOpenCases, onReviewFeedback, activeReportTab = "factcheck", onReportTabChange = () => {} }) {
   const [guidedOpen, setGuidedOpen] = useState(false);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
-  const [tab, setTab] = useState("factcheck");
+  const tab = activeReportTab;
   const [scrolled, setScrolled] = useState(false);
   const tabs = [
     { id: "factcheck", label: "Fact Check Report" },
@@ -4950,7 +5000,7 @@ function ResultsScreen({ originalText, results, onReset, onCopied, comparison, c
           <div className="fl-investigation-outcome-lenses" aria-hidden="true"><span><ShieldCheck /> FACT CHECK</span><i /><span><Languages /> HATE REVIEW</span></div>
         </section>
 
-        <DualLensOverview factCheck={results.factCheck} hateSpeech={results.hateSpeech} onSelect={setTab} />
+        <DualLensOverview factCheck={results.factCheck} hateSpeech={results.hateSpeech} onSelect={onReportTabChange} />
 
         <ResultGlossary open={glossaryOpen} isHate={tab === "hatespeech"} />
 
@@ -4958,7 +5008,7 @@ function ResultsScreen({ originalText, results, onReset, onCopied, comparison, c
           {tabs.map((t) => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => onReportTabChange(t.id)}
               className="fl-tab-btn relative py-3 text-sm font-semibold flex items-center justify-center gap-2 transition-colors duration-150"
               style={{ color: tab === t.id ? C.ink : C.inkFaint, fontFamily: BODY }}
             >
@@ -5000,6 +5050,7 @@ function ResultsScreen({ originalText, results, onReset, onCopied, comparison, c
 // ---------------------------------------------------------------------------
 
 export default function App() {
+  const currentTheme = useTheme();
   const [screen, setScreen] = useState("input");
   const [text, setText] = useState("");
   const [analyzedText, setAnalyzedText] = useState("");
@@ -5026,11 +5077,39 @@ export default function App() {
   const [traceReceived, setTraceReceived] = useState(false);
   // "baseline" keeps the local corpora + Wikipedia pipeline; "enhanced" adds the online context services
   const [mode, setMode] = useState("baseline");
+  const [reportTab, setReportTab] = useState("factcheck");
+  const [audioLang, setAudioLang] = useState("en-US");
+  const [audioStatus, setAudioStatus] = useState("");
   // the other mode's result for the same claim, when the user asks to compare
   const [comparison, setComparison] = useState(null);
   const [compareBusy, setCompareBusy] = useState(false);
 
-  const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+  const [workspaceId, setWorkspaceId] = useState(getInitialWorkspaceId);
+  const [workspaceStatus, setWorkspaceStatus] = useState(() => getInitialWorkspaceId() ? "connecting" : "connecting");
+  const workspaceClientId = useRef(globalThis.crypto?.randomUUID?.() || `client-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const skipWorkspacePublishRef = useRef(false);
+  const lastWorkspacePayloadRef = useRef("");
+  const highestWorkspaceRevisionRef = useRef(0);
+
+  useEffect(() => {
+    if (workspaceId) return;
+    let active = true;
+    fetch(`${API_BASE}/api/workspaces/default`)
+      .then((response) => {
+        if (!response.ok) throw new Error("Default workspace unavailable");
+        return response.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        highestWorkspaceRevisionRef.current = data.revision || 0;
+        setWorkspaceId(data.workspace_id);
+        setWorkspaceInUrl(data.workspace_id);
+        try { window.localStorage.setItem(SHARED_WORKSPACE_STORAGE_KEY, data.workspace_id); } catch { /* URL remains the shared link. */ }
+        setWorkspaceStatus("connecting");
+      })
+      .catch(() => { if (active) setWorkspaceStatus("unavailable"); });
+    return () => { active = false; };
+  }, [workspaceId]);
 
   const transitionScreen = (nextScreen) => {
     const update = () => setScreen(nextScreen);
@@ -5488,6 +5567,148 @@ export default function App() {
 
   const reset = () => { transitionScreen("input"); setText(""); setResults(null); setActiveSavedCaseId(null); setComparison(null); setCompareBusy(false); window.scrollTo(0, 0); };
 
+  const workspaceSnapshot = () => ({
+    screen, text, analyzedText, results, mode, comparison, trace, traceMode, traceReceived,
+    stageIndex, pendingRetry, pendingWikipedia, pendingCorefCount, reportTab, theme: currentTheme, audioLang, audioStatus,
+  });
+
+  const applyWorkspaceSnapshot = useCallback((snapshot) => {
+    if (!snapshot || typeof snapshot !== "object") return;
+    skipWorkspacePublishRef.current = true;
+    if (typeof snapshot.text === "string") setText(snapshot.text);
+    if (typeof snapshot.analyzedText === "string") setAnalyzedText(snapshot.analyzedText);
+    if (snapshot.results === null || (snapshot.results && typeof snapshot.results === "object")) setResults(snapshot.results);
+    if (["input", "loading", "results", "live"].includes(snapshot.screen)) setScreen(snapshot.screen);
+    if (["baseline", "enhanced"].includes(snapshot.mode)) setMode(snapshot.mode);
+    if (["factcheck", "hatespeech"].includes(snapshot.reportTab)) setReportTab(snapshot.reportTab);
+    if (["light", "dark"].includes(snapshot.theme) && snapshot.theme !== getTheme()) setTheme(snapshot.theme);
+    if (["en-US", "ur-PK", "auto", "mixed"].includes(snapshot.audioLang)) setAudioLang(snapshot.audioLang);
+    if (typeof snapshot.audioStatus === "string") setAudioStatus(snapshot.audioStatus);
+    setComparison(snapshot.comparison || null);
+    if (snapshot.trace && typeof snapshot.trace === "object") setTrace(snapshot.trace);
+    if (["live", "offline"].includes(snapshot.traceMode)) setTraceMode(snapshot.traceMode);
+    setTraceReceived(!!snapshot.traceReceived);
+    if (Number.isInteger(snapshot.stageIndex)) setStageIndex(snapshot.stageIndex);
+    setPendingRetry(!!snapshot.pendingRetry);
+    setPendingWikipedia(!!snapshot.pendingWikipedia);
+    if (Number.isInteger(snapshot.pendingCorefCount)) setPendingCorefCount(snapshot.pendingCorefCount);
+  }, []);
+
+  const setWorkspaceInUrl = (id) => {
+    try {
+      const url = new URL(window.location.href);
+      if (id) url.searchParams.set("workspace", id);
+      else url.searchParams.delete("workspace");
+      window.history.replaceState({}, "", url);
+    } catch { /* Keep the current page usable if URL updates are unavailable. */ }
+  };
+
+  const createWorkspace = async () => {
+    const response = await fetch(`${API_BASE}/api/workspaces`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ state: workspaceSnapshot() }),
+    });
+    if (!response.ok) throw new Error("FactLens API is unreachable. Make sure the backend is running and reachable from both devices.");
+    const data = await response.json();
+    highestWorkspaceRevisionRef.current = data.revision || 0;
+    setWorkspaceId(data.workspace_id);
+    setWorkspaceInUrl(data.workspace_id);
+    try { window.localStorage.setItem(SHARED_WORKSPACE_STORAGE_KEY, data.workspace_id); } catch { /* Link remains usable. */ }
+    setWorkspaceStatus("connected");
+  };
+
+  const joinWorkspace = async (input) => {
+    let id = input.trim();
+    try {
+      if (id.includes("/") || id.includes("?")) {
+        const url = new URL(id, window.location.origin);
+        id = url.searchParams.get("workspace") || url.pathname.split("/").filter(Boolean).at(-1) || "";
+      }
+    } catch { /* Treat it as a room code below. */ }
+    id = id.replace(/^workspace=/, "").trim();
+    if (!/^[a-f\d]{32}$/i.test(id)) throw new Error("Paste a FactLens join link or its 32 character workspace code.");
+    const response = await fetch(`${API_BASE}/api/workspaces/${encodeURIComponent(id)}`);
+    if (!response.ok) throw new Error(response.status === 404 ? "That workspace has expired or the backend was restarted." : "Could not reach the FactLens API from this device.");
+    const data = await response.json();
+    highestWorkspaceRevisionRef.current = data.revision || 0;
+    applyWorkspaceSnapshot(data.state);
+    setWorkspaceId(id);
+    setWorkspaceInUrl(id);
+    try { window.localStorage.setItem(SHARED_WORKSPACE_STORAGE_KEY, id); } catch { /* URL keeps the join link. */ }
+    setWorkspaceStatus("connected");
+  };
+
+  const disconnectWorkspace = () => {
+    setWorkspaceId("");
+    setWorkspaceStatus("disconnected");
+    setWorkspaceInUrl("");
+    try { window.localStorage.removeItem(SHARED_WORKSPACE_STORAGE_KEY); } catch { /* Ignore unavailable storage. */ }
+  };
+
+  useEffect(() => {
+    if (!workspaceId) return undefined;
+    let active = true;
+    const connect = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/workspaces/${encodeURIComponent(workspaceId)}`);
+        if (!response.ok) throw new Error("Workspace unavailable");
+        const snapshot = await response.json();
+        if (!active) return;
+        highestWorkspaceRevisionRef.current = snapshot.revision || 0;
+        applyWorkspaceSnapshot(snapshot.state);
+        setWorkspaceStatus("connected");
+        const source = new EventSource(`${API_BASE}/api/workspaces/${encodeURIComponent(workspaceId)}/events?after=${snapshot.revision}`);
+        source.addEventListener("state", (event) => {
+          try {
+            const update = JSON.parse(event.data);
+            if ((update.revision || 0) <= highestWorkspaceRevisionRef.current) return;
+            highestWorkspaceRevisionRef.current = update.revision;
+            if (update.client_id === workspaceClientId.current) return;
+            applyWorkspaceSnapshot(update.state);
+          } catch { /* Ignore a malformed event and keep the stream alive. */ }
+        });
+        source.onerror = () => { if (active) setWorkspaceStatus("reconnecting"); };
+        source.onopen = () => { if (active) setWorkspaceStatus("connected"); };
+        const poll = window.setInterval(async () => {
+          try {
+            const latestResponse = await fetch(`${API_BASE}/api/workspaces/${encodeURIComponent(workspaceId)}`, { cache: "no-store" });
+            if (!latestResponse.ok) return;
+            const latest = await latestResponse.json();
+            if (active) setWorkspaceStatus("connected");
+            if ((latest.revision || 0) <= highestWorkspaceRevisionRef.current) return;
+            highestWorkspaceRevisionRef.current = latest.revision;
+            applyWorkspaceSnapshot(latest.state);
+          } catch { if (active) setWorkspaceStatus("reconnecting"); }
+        }, 1200);
+        return () => { source.close(); window.clearInterval(poll); };
+      } catch {
+        if (active) setWorkspaceStatus("unavailable");
+      }
+    };
+    let closeStream;
+    connect().then((close) => { closeStream = close; });
+    return () => { active = false; closeStream?.(); };
+  }, [workspaceId, applyWorkspaceSnapshot]);
+
+  const workspacePayload = JSON.stringify(workspaceSnapshot());
+  useEffect(() => {
+    if (!workspaceId || workspaceStatus !== "connected") return undefined;
+    if (skipWorkspacePublishRef.current) { skipWorkspacePublishRef.current = false; return undefined; }
+    if (lastWorkspacePayloadRef.current === workspacePayload) return undefined;
+    const timer = window.setTimeout(() => {
+      lastWorkspacePayloadRef.current = workspacePayload;
+      fetch(`${API_BASE}/api/workspaces/${encodeURIComponent(workspaceId)}`, {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ state: JSON.parse(workspacePayload), client_id: workspaceClientId.current }),
+      }).then(async (response) => {
+        if (!response.ok) throw new Error("Workspace update failed");
+        const update = await response.json();
+        highestWorkspaceRevisionRef.current = Math.max(highestWorkspaceRevisionRef.current, update.revision || 0);
+      }).catch(() => { lastWorkspacePayloadRef.current = ""; setWorkspaceStatus("reconnecting"); });
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [workspaceId, workspaceStatus, workspacePayload]);
+
   useEffect(() => {
     if (!shake) return;
     const t = setTimeout(() => setShake(0), 500);
@@ -5499,11 +5720,12 @@ export default function App() {
       <div key={screen} className={`fl-scene-frame fl-scene-${screen}`}>
         {screen === "loading" && traceMode === "live" && <LiveTraceScreen trace={trace} receivedAny={traceReceived} inputText={analyzedText} />}
         {screen === "loading" && traceMode === "offline" && <LoadingScreen stageIndex={stageIndex} usedRetry={pendingRetry} usedWikipediaFallback={pendingWikipedia} corefCount={pendingCorefCount} analyzedText={analyzedText} />}
-        {screen === "results" && results && <ResultsScreen key={`${activeSavedCaseId || "current"}-${openedCaseRevision}`} originalText={analyzedText} results={results} onReset={reset} onCopied={(message = "Report copied") => setToast(message)} comparison={comparison} compareBusy={compareBusy} onCompare={compareModes} onSaveCase={saveCurrentCase} isSaved={!!activeSavedCaseId} onOpenCases={() => setCasesOpen(true)} onReviewFeedback={updateReviewFeedback} />}
-        {screen === "input" && <InputScreen text={text} setText={setText} onAnalyze={runAnalysis} shakeKey={shake} onOpenLive={() => { transitionScreen("live"); window.scrollTo(0, 0); }} mode={mode} setMode={setMode} onOpenCases={() => setCasesOpen(true)} caseCount={savedCases.length} />}
+        {screen === "results" && results && <ResultsScreen key={`${activeSavedCaseId || "current"}-${openedCaseRevision}`} originalText={analyzedText} results={results} onReset={reset} onCopied={(message = "Report copied") => setToast(message)} comparison={comparison} compareBusy={compareBusy} onCompare={compareModes} onSaveCase={saveCurrentCase} isSaved={!!activeSavedCaseId} onOpenCases={() => setCasesOpen(true)} onReviewFeedback={updateReviewFeedback} activeReportTab={reportTab} onReportTabChange={setReportTab} />}
+        {screen === "input" && <InputScreen text={text} setText={setText} onAnalyze={runAnalysis} shakeKey={shake} onOpenLive={() => { transitionScreen("live"); window.scrollTo(0, 0); }} mode={mode} setMode={setMode} onOpenCases={() => setCasesOpen(true)} caseCount={savedCases.length} audioLang={audioLang} setAudioLang={setAudioLang} audioStatus={audioStatus} setAudioStatus={setAudioStatus} />}
         {screen === "live" && <LiveFactCheck CursorPixelGrid={CursorPixelGrid} onBack={() => { transitionScreen("input"); window.scrollTo(0, 0); }} />}
       </div>
       <FactLensPreloader />
+      <SharedWorkspace workspaceId={workspaceId} status={workspaceStatus} onCreate={createWorkspace} onJoin={joinWorkspace} onDisconnect={disconnectWorkspace} />
       {casesOpen && <SavedCasesDialog cases={savedCases} onClose={() => setCasesOpen(false)} onOpen={openSavedCase} onDelete={deleteSavedCase} onTogglePin={toggleSavedCasePin} onUpdateTags={updateSavedCaseTags} onExport={exportSavedCases} onImport={importSavedCases} currentText={screen === "results" ? analyzedText : null} currentResults={screen === "results" ? results : null} onCompare={compareSavedCase} />}
       {historyComparison && <HistoryComparisonDialog savedCase={historyComparison.savedCase} currentResult={historyComparison.currentResult} onClose={() => setHistoryComparison(null)} />}
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}

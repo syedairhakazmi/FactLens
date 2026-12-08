@@ -1,0 +1,40 @@
+.fl-workspace-launch {
+  position: fixed; z-index: 70; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: 9px; min-height: 42px; padding: 0 15px;
+  border: 1px solid var(--fl-line-strong); border-radius: 999px; color: var(--fl-ink);
+  background: color-mix(in srgb, var(--fl-paper-raised) 92%, transparent); box-shadow: var(--fl-shadow-lg);
+  backdrop-filter: blur(14px); font: 650 12px/1 var(--fl-font-body); cursor: pointer;
+}
+.fl-workspace-launch > svg { width: 16px; height: 16px; color: var(--fl-brand); }
+.fl-workspace-launch > i, .fl-workspace-state > i { width: 8px; height: 8px; border-radius: 50%; background: var(--fl-ink-faint); }
+.fl-workspace-launch > i.is-connected, .fl-workspace-state > i.is-connected { background: var(--fl-supported); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fl-supported) 16%, transparent); }
+.fl-workspace-scrim { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(8,10,9,.58); backdrop-filter: blur(8px); }
+.fl-workspace-dialog { position: relative; width: min(100%,480px); padding: 30px; border: 1px solid var(--fl-line-strong); border-radius: 24px; color: var(--fl-ink); background: var(--fl-paper-raised); box-shadow: var(--fl-shadow-lg); }
+.fl-workspace-close { position: absolute; top: 15px; right: 15px; display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--fl-line); border-radius: 50%; color: var(--fl-ink-soft); background: var(--fl-paper); cursor: pointer; }
+.fl-workspace-close svg { width: 16px; }
+.fl-workspace-kicker { display: inline-flex; align-items: center; gap: 7px; color: var(--fl-brand-deep); font: 750 10px/1 var(--fl-font-body); letter-spacing: .12em; }
+.fl-workspace-kicker svg { width: 15px; }
+.fl-workspace-dialog h2 { margin: 16px 38px 9px 0; color: var(--fl-ink); font: 750 25px/1.08 var(--fl-font-display); }
+.fl-workspace-dialog > p { margin: 0 0 22px; color: var(--fl-ink-soft); font-size: 13px; line-height: 1.6; }
+.fl-workspace-create, .fl-workspace-join button, .fl-workspace-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 15px; border: 1px solid var(--fl-line-strong); border-radius: 12px; color: var(--fl-on-brand); background: var(--fl-brand-deep); font: 650 12px/1 var(--fl-font-body); cursor: pointer; }
+.fl-workspace-create { width: 100%; }
+.fl-workspace-create svg, .fl-workspace-actions svg { width: 15px; }
+.fl-workspace-create:disabled, .fl-workspace-join button:disabled { opacity: .55; cursor: wait; }
+.fl-workspace-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0 12px; color: var(--fl-ink-faint); font: 700 9px/1 var(--fl-font-body); letter-spacing: .08em; }
+.fl-workspace-divider::before, .fl-workspace-divider::after { content: ''; height: 1px; flex: 1; background: var(--fl-line); }
+.fl-workspace-join { display: flex; gap: 8px; }
+.fl-workspace-join input { min-width: 0; flex: 1; height: 42px; padding: 0 12px; border: 1px solid var(--fl-line-strong); border-radius: 12px; color: var(--fl-ink); background: var(--fl-paper); font: 12px var(--fl-font-body); }
+.fl-workspace-join input::placeholder { color: var(--fl-ink-faint); }
+.fl-workspace-connected { display: grid; gap: 12px; padding: 15px; border: 1px solid var(--fl-line); border-radius: 16px; background: var(--fl-paper); }
+.fl-workspace-state { display: flex; align-items: center; gap: 9px; color: var(--fl-ink-soft); font-size: 12px; }
+.fl-workspace-connected code { overflow-wrap: anywhere; color: var(--fl-brand-deep); font: 600 11px var(--fl-font-body); }
+.fl-workspace-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fl-workspace-actions button { min-height: 36px; padding: 0 11px; }
+.fl-workspace-actions button.is-quiet { color: var(--fl-ink-soft); background: var(--fl-paper-raised); }
+.fl-workspace-error { margin: 12px 0 0 !important; color: var(--fl-refuted) !important; font-size: 12px !important; }
+.fl-workspace-dialog small { display: block; margin-top: 18px; color: var(--fl-ink-faint); font-size: 10px; line-height: 1.55; }
+@media (max-width: 560px) {
+  .fl-workspace-launch { right: max(12px,env(safe-area-inset-right)); bottom: max(12px,env(safe-area-inset-bottom)); min-height: 39px; padding: 0 12px; font-size: 11px; }
+  .fl-workspace-dialog { padding: 24px 20px 20px; border-radius: 20px; }
+  .fl-workspace-dialog h2 { font-size: 22px; }
+}
