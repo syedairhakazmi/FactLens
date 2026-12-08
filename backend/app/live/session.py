@@ -248,6 +248,7 @@ def _as_claim (sentence, status, result = None, reason = None, wikipedia = False
         "wikipedia_checked": wikipedia,
     }
 
+
 def _enhance_claim (claim, claim_text, is_urdu):
     # Reuse the same online services and verdict guard as /api/analyze enhanced mode.
     from app.api import main as text_pipeline
@@ -279,6 +280,7 @@ def _enhance_claim (claim, claim_text, is_urdu):
         "online_previous_verdict": original_verdict if candidate.verdict != original_verdict else None,
     })
     return claim
+
 
 def _to_english (text):
     # the English reading of an Urdu sentence (live Groq key), or None when it cannot be translated.
@@ -433,13 +435,17 @@ def _overall (claims):
         return "Not Enough Evidence"
     return "Not Applicable"
 
+
 def check_text (text, context = "", urdu = None, topic = "", enhanced = False):
+
     # the text checker's steps for whole sentences: Urdu is translated, coreference is resolved against the sentences spoken just
     # before (context), the text is split into claims, and each factual claim is looked up. urdu says the speech was Urdu (the
     # session passes it for sentences it already translated, so the Urdu evidence checks still apply)
     # FACTLENS_LIVE_FULL_PIPELINE=1 runs the full text pipeline instead. FACTLENS_LIVE_WIKIPEDIA=0 skips the Wikipedia step.
     if os.environ.get ("FACTLENS_LIVE_FULL_PIPELINE", "0") == "1":
+
         return _check_text_full (text, mode = "enhanced" if enhanced else "baseline")
+
     use_wikipedia = os.environ.get ("FACTLENS_LIVE_WIKIPEDIA", "1") != "0"
     in_urdu = bool (_URDU_LETTERS.search (text or ""))
     translation = None
@@ -466,6 +472,7 @@ def check_text (text, context = "", urdu = None, topic = "", enhanced = False):
             claims.append (_blank_claim (sentence, "Non-Checkable", "Not a complete statement, so it was not checked."))
             continue
         result, wikipedia = _look_up (sentence, spoken_urdu, use_wikipedia, topic)
+
         claim = _as_claim (sentence, "Fact", result, wikipedia = wikipedia)
         if enhanced:
             try:
@@ -475,6 +482,7 @@ def check_text (text, context = "", urdu = None, topic = "", enhanced = False):
                                "online_errors": ["Online retrieval failed: " + type (exc).__name__],
                                "online_elapsed_ms": 0, "online_verdict_changed": False})
         claims.append (claim)
+
     return {"translation": translation, "language": "ur" if spoken_urdu else "en", "overall": _overall (claims), "claims": claims}
 
 def _check_text_full (text, mode = "baseline"):
@@ -639,7 +647,9 @@ class LiveSession:
             info = media_info (self.path)
             self.duration = info.get ("duration")
             self.status = "running"
+
             lang_label = {"auto": "auto-detect English/Urdu", "en": "English", "ur": "Urdu", "mixed": "mixed English/Urdu"}.get (self.language, self.language)
+
             self.emit ("status", stage = "ready", message = "Processing the video in the backend (" + lang_label + ") — it plays as soon as the first sentence is written",
                        duration = self.duration, language = self.language, mode = "file")
             self.emit ("status", stage = "loading_model", message = "Loading the speech model...")
@@ -929,7 +939,9 @@ class LiveSession:
                 self._seen [key] = entry
         if owner:
             try:
+
                 entry ["result"] = check_text (text, context = context, urdu = urdu, topic = topic, enhanced = self.verification_mode == "enhanced")
+
             except Exception as exc:
                 entry ["error"] = exc
             finally:
