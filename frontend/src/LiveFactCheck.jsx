@@ -9,7 +9,9 @@ import ThemeToggle from "./ThemeToggle.jsx";
 import PresentationToggle from "./PresentationToggle.jsx";
 import { C, DISPLAY, BODY, MONO } from "./theme.js";
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const API_BASE = import.meta.env.VITE_API_URL || (typeof window !== "undefined"
+  ? `${window.location.protocol}//${window.location.hostname}:8000`
+  : "http://localhost:8000");
 
 const VERDICT = {
   Supported: { color: C.supported, bg: C.supportedSoft, Icon: CheckCircle2 },
