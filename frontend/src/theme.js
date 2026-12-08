@@ -84,7 +84,7 @@ function apply(theme, animate) {
   }
   root.dataset.theme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "dark" ? "#111713" : "#F0F3EF");
+  if (meta) meta.setAttribute("content", theme === "dark" ? "#08090A" : "#F5EEE5");
   listeners.forEach((listener) => listener());
 }
 

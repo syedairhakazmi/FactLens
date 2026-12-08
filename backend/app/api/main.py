@@ -27,7 +27,7 @@ import app.retrieval.searcher as searcher_mod
 searcher_mod._GLOBAL_INDEX = None
 searcher_mod._GLOBAL_URDU_INDEX = None
 # Force index refresh on server restart
-from app.verification.verifier import verify_claim, evidence_relevance, strongest_sentence_contradiction
+from app.verification.verifier import verify_claim, evidence_relevance, strongest_sentence_contradiction, verify_coverage_headline
 from app.online import search as online_search
 from app.translation.translator import translate_many, translate_ur_to_en_alternatives
 from app.decomposition.urdu_claims import urdu_claim_texts
@@ -642,27 +642,72 @@ def _decisive_fact_check (items):
             return item, "Supported"
     return None
 
-def _apply_online_decision (claim_item, claim_is_urdu):
-    # enhanced mode: a clear published rating replaces a different verdict (and its evidence); a rating that is missing,
-    # caveated or agrees with the claim leaves the local result untouched
+def _decisive_coverage_signal (claim_text, items):
+    # GDELT headlines can make only a provisional change. Require two independent publishers to agree and abstain
+    # when one publisher's headlines conflict or the title is irrelevant or neutral under the NLI model.
+    publisher_votes = {}
+    for item in items:
+        if item.kind != "coverage" or not item.publisher:
+            continue
+        decision = verify_coverage_headline (claim_text, item.title)
+        if decision is None:
+            continue
+        verdict, confidence = decision
+        publisher = item.publisher.strip ().lower ()
+        publisher_votes.setdefault (publisher, []).append ((item, verdict, confidence))
+
+    decisive = []
+    for votes in publisher_votes.values ():
+        verdicts = {vote [1] for vote in votes}
+        if len (verdicts) == 1:
+            decisive.append (max (votes, key = lambda vote: vote [2]))
+    if len (decisive) < 2 or len ({vote [1] for vote in decisive}) != 1:
+        return None
+    return decisive
+
+def _apply_online_decision (claim_item, claim_is_urdu, claim_text = None):
+    # A clear published rating may change a verdict. Otherwise, two independent, strongly aligned GDELT headlines
+    # can provide a provisional change; the linked article text is never represented as reviewed.
     decisive = _decisive_fact_check (claim_item.online_evidence)
-    if decisive is None:
-        return
-    item, verdict = decisive
-    if claim_item.verdict == verdict:
-        return
+    if decisive is not None:
+        item, verdict = decisive
+        if claim_item.verdict == verdict:
+            return
+        evidence = item.title + (f' | published rating: "{item.rating}"' if item.rating else "")
+        source = "Google Fact Check"
+        source_title = item.title
+        confidence = _FACT_CHECK_CONFIDENCE
+        reason = 'Verdict changed based on a clear published fact check by ' + (item.publisher or "an external fact checker") + ' with rating "' + (item.rating or "") + '".'
+    else:
+        coverage_votes = _decisive_coverage_signal (claim_text or claim_item.text, claim_item.online_evidence)
+        if not coverage_votes:
+            return
+        items = [vote [0] for vote in coverage_votes]
+        verdict = coverage_votes [0] [1]
+        if claim_item.verdict == verdict:
+            return
+        publishers = ", ".join (item.publisher or "publisher" for item in items)
+        headlines = " | ".join (item.title for item in items)
+        confidence = min (85, max (60, round (sum (vote [2] for vote in coverage_votes) / len (coverage_votes))))
+        evidence = "GDELT headline evidence: " + headlines
+        source = "GDELT provisional headline signal"
+        source_title = items [0].title
+        reason = (
+            "Provisional verdict changed to " + verdict + " based on strongly matching headlines from " + publishers + ". "
+            "FactLens compared the headline text with the claim, but did not analyze the full articles. "
+            "Open the linked publisher pages to review the complete reporting before relying on this result."
+        )
+
     claim_item.verdict = verdict
     if claim_item.verdict_ur is not None:
         claim_item.verdict_ur = get_urdu_verdict (verdict)
-    claim_item.confidence = _FACT_CHECK_CONFIDENCE
-    evidence = item.title
-    if item.rating:
-        evidence = evidence + ' — rated "' + item.rating + '"'
+    claim_item.confidence = confidence
     claim_item.evidence = evidence
     claim_item.evidence_ur = None
     claim_item.evidence_ur_pending = bool (claim_is_urdu)
-    claim_item.source = "Google Fact Check"
-    claim_item.source_title = item.title
+    claim_item.tense_note = None
+    claim_item.source = source
+    claim_item.source_title = source_title
     claim_item.source_id = None
     claim_item.bm25_score = None
     claim_item.embedding_score = None
@@ -673,8 +718,7 @@ def _apply_online_decision (claim_item, claim_is_urdu):
         passage for passage in (claim_item.evidence_conflicts or [])
         if passage.verdict != verdict
     ]
-    publisher = item.publisher or "an external fact-checker"
-    claim_item.reason = 'A published fact-check by ' + publisher + ' rates this claim "' + (item.rating or "") + '".'
+    claim_item.reason = reason
     if claim_item.reason_ur is not None:
         claim_item.reason_ur = get_urdu_reason (claim_item.reason)
 
@@ -728,7 +772,7 @@ def _add_online_context (fact_check, online_inputs):
         claim_item.online_errors = list (online_result.get ("errors") or [])
         claim_item.online_elapsed_ms = online_result.get ("elapsed_ms")
         claim_item.online_evidence = [OnlineEvidence (**item) for item in online_result.get ("items", [])]
-        _apply_online_decision (claim_item, claim_is_urdu)
+        _apply_online_decision (claim_item, claim_is_urdu, atomic_claim)
     fact_check.used_online_retrieval = any (claim_item.online_checked for claim_item in fact_check.sub_claims)
     online_services = []
     online_errors = []
@@ -1319,7 +1363,7 @@ def _run_analysis (text, emit = None, mode = "baseline"):
         for claim_id, claim_item in enumerate (sub_claims):
             entry = online_inputs.get (claim_id)
             if entry is not None:
-                _apply_online_decision (claim_item, entry [1])
+                _apply_online_decision (claim_item, entry [1], entry [0])
         # an online override of the first occurrence stands for its repeats too
         for claim_id, first_id, display_text, repeat_text_ur, repeat_source, resolved_value in repeat_shells:
             sub_claims [claim_id] = _repeat_result (sub_claims [first_id], display_text, repeat_text_ur, repeat_source, resolved_value, first_id + 1)
