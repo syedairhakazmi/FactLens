@@ -336,6 +336,27 @@ def _support_is_credible (claim_text, passage_text):
             return True
     return False
 
+def verify_coverage_headline (claim_text, headline, min_confidence = 0.90):
+    # GDELT returns headlines, not article text. Accept a provisional signal only when the headline is relevant and
+    # the existing NLI model finds strongly grounded entailment or contradiction.
+    headline = (headline or "").strip ()
+    if len (headline) < 20:
+        return None
+    probabilities = nli_probabilities ([(headline, claim_text)])
+    relevance = relevance_scores (claim_text, [headline])
+    if probabilities is None or relevance is None or len (probabilities) == 0 or len (relevance) == 0:
+        return None
+    if float (relevance [0]) < MIN_RELEVANCE:
+        return None
+
+    contradiction, entailment, _ = probabilities [0]
+    if float (entailment) >= min_confidence and _support_is_credible (claim_text, headline):
+        return "Supported", int (round (float (entailment) * 100))
+    if float (contradiction) >= min_confidence and _can_evidence_refute (claim_text, headline):
+        return "Refuted", int (round (float (contradiction) * 100))
+    return None
+
+
 def verify_claim (claim_text, top_passage = None):
     # verify claim against top retrieved passage
     if top_passage is None or len (top_passage.text.strip ()) == 0:

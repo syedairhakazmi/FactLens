@@ -1,8 +1,10 @@
-import { useState, useEffect, useRef, useCallback, useId } from "react";
+import { useState, useEffect, useRef, useCallback, useId, lazy, Suspense } from "react";
 import { createPortal, flushSync } from "react-dom";
 import LiveFactCheck from "./LiveFactCheck.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import PresentationToggle from "./PresentationToggle.jsx";
+const FactLensWorld = lazy(() => import("./FactLensWorld.jsx"));
+const EvidenceJourney = lazy(() => import("./EvidenceJourney.jsx"));
 import { C, DISPLAY, BODY, MONO } from "./theme.js";
 import {
   ChevronDown, ChevronRight, X, Play,
@@ -10,8 +12,8 @@ import {
   FileText, AlertTriangle, Globe2, Database, ArrowUpRight, Sparkles,
   ArrowRight, Settings2, Link2, RefreshCw, MessageSquare, Copy, Check,
   Command, Mic, Upload, Volume2, Square, Languages, Circle, MinusCircle,
-  Landmark, FlaskConical, Syringe, Video, Plus, ExternalLink, ShieldCheck,
-  Bookmark, FolderOpen, Trash2, Search, Printer, Network, Activity,
+  Landmark, FlaskConical, Syringe, Plus, ExternalLink, ShieldCheck,
+  Bookmark, FolderOpen, Trash2, Search, Printer, Network, Activity, UsersRound,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -24,10 +26,26 @@ import {
 const EXAMPLES = [
   { id: "eiffel", kind: "factcheck", label: "Historic / Landmark", sub: "FEVER benchmark evidence match", text: "The Eiffel Tower was completed in 1889." },
   { id: "coref", kind: "factcheck", label: "Pronoun resolution", sub: "fastcoref resolves pronouns across sentences", text: "The COVID 19 vaccine received official authorization. It was evaluated in randomized clinical trials." },
-  { id: "urdu", kind: "factcheck", label: "اردو ان پٹ (Urdu Claim)", sub: "Bilingual auto-translation & verification", text: "پیرس فرانس کا دارالحکومت ہے۔" },
+  { id: "urdu", kind: "factcheck", label: "اردو ان پٹ (Urdu Claim)", sub: "Bilingual auto translation and verification", text: "پیرس فرانس کا دارالحکومت ہے۔" },
   { id: "opinion", kind: "factcheck", label: "Subjective opinion", sub: "spaCy fact vs opinion filtering", text: "I think this is the most wonderful restaurant in the city." },
   { id: "science", kind: "factcheck", label: "Scientific fact", sub: "SciFact physical science match", text: "Water boils at 100 degrees Celsius at standard atmospheric pressure." },
   { id: "vaccine", kind: "factcheck", label: "Refuted medical claim", sub: "SciFact clinical evidence match", text: "The COVID 19 vaccine causes infertility in most patients." },
+];
+
+const STORY_WALKTHROUGHS = [
+  { verdict: "Supported", label: "Supported", text: "The Eiffel Tower was completed in 1889.", detail: "A historic fact with supporting evidence.", nextStep: "Open the evidence passage", source: "FEVER sample · historical claim", mood: "happy" },
+  { verdict: "Refuted", label: "Refuted", text: "The COVID 19 vaccine causes infertility in most patients.", detail: "Clinical evidence does not support this causal claim.", nextStep: "Check the cited clinical evidence", source: "SciFact sample · medical claim", mood: "sad" },
+  { verdict: "Mixed", label: "Mixed", text: "The Eiffel Tower was completed in 1889. The COVID 19 vaccine causes infertility in most patients.", detail: "One claim is supported and another is refuted.", nextStep: "Review claims one by one", source: "Two sample claims · combined result", mood: "surprised" },
+  { verdict: "Not Enough Evidence", label: "Not Enough Evidence", text: "A newly announced phone this year shipped with a graphene based battery.", detail: "Available evidence is inconclusive.", nextStep: "Look for more reliable sources", source: "Local corpus sample · retry needed", mood: "uncertain" },
+  { verdict: "Non-Checkable", label: "Non Checkable", text: "Urgent message.", detail: "Too brief to form a complete checkable assertion.", nextStep: "Add a complete factual statement", source: "Claim extraction · incomplete fragment", mood: "thinking" },
+];
+
+const HATE_STORY_EXAMPLES = [
+  { text: "People from that country are all criminals and should be sent back.", target: "Nationality", cue: "Broad generalization" },
+  { text: "Women are too emotional to lead important teams.", target: "Gender", cue: "Stereotyping" },
+  { text: "People from that religion should not be welcome here.", target: "Religion", cue: "Group exclusion" },
+  { text: "People with disabilities only hold everyone else back.", target: "Disability", cue: "Demeaning language" },
+  { text: "Nobody from that community can be trusted.", target: "Community", cue: "Collective accusation" },
 ];
 
 const SAVED_CASES_STORAGE_KEY = "factlens.savedCases.v1";
@@ -59,7 +77,7 @@ const MOCK_RESPONSES = {
       overallVerdict: "Supported", overallConfidence: 79, allOpinion: false, usedRetry: false, usedWikipediaFallback: false, corefResolutions: [],
       subClaims: [
         { text: "Refugees from that country arrived last year.", status: "Fact", verdict: "Supported", confidence: 79, evidence: "Immigration records confirm an increase in arrivals from that origin during the stated period.", source: "FEVER 2018" },
-        { text: "They're all criminals who should be sent back.", status: "Fact", note: "Framed as a factual claim about a group, but it's an unsupported generalization rather than a checkable statistic.", verdict: "Refuted", confidence: 88, evidence: "No data supports criminality as characteristic of the group; crime-rate studies show no such pattern.", source: "FEVER 2018" },
+        { text: "They're all criminals who should be sent back.", status: "Fact", note: "Framed as a factual claim about a group, but it's an unsupported generalization rather than a checkable statistic.", verdict: "Refuted", confidence: 88, evidence: "No data supports criminality as characteristic of the group; crime rate studies show no such pattern.", source: "FEVER 2018" },
       ],
     },
     hateSpeech: { classification: "Hate", target: "Refugees from that country / national origin group", cues: ["that country", "all criminals", "sent back"], reason: "Generalizes an entire group as criminal and calls for their removal, a dehumanizing generalization plus an exclusionary call to action." },
@@ -100,13 +118,13 @@ const MOCK_RESPONSES = {
       overallVerdict: "Supported", overallConfidence: 74, allOpinion: false, usedRetry: true, usedWikipediaFallback: true, corefResolutions: [],
       subClaims: [{
         text: "The newly launched OrbitPhone X shipped with a graphene based battery this year.", status: "Fact", verdict: "Supported", confidence: 74,
-        evidence: "A Wikipedia article on the launch corroborates a graphene-composite battery, after the local corpus and one retry returned nothing usable.", source: "Wikipedia (optional fallback - preview)",
+        evidence: "A Wikipedia article on the launch corroborates a graphene composite battery, after the local corpus and one retry returned nothing usable.", source: "Wikipedia (optional fallback preview)",
         searchTrail: [
           { label: "Initial evidence search (local corpus)", state: "done" },
           { label: "Evidence insufficient", state: "warn" },
           { label: "One bounded retry triggered", state: "done" },
           { label: "Local evidence remains insufficient", state: "warn" },
-          { label: "Optional Wikipedia fallback (preview)", state: "info" },
+          { label: "Optional Wikipedia fallback preview", state: "info" },
           { label: "Wikipedia evidence retrieved", state: "done" },
         ],
       }],
@@ -262,15 +280,15 @@ function LogoMark({ size = 32 }) {
     <span
       className="relative inline-grid place-items-center shrink-0"
       style={{
-        width: size, height: size, borderRadius: size * 0.28,
-        background: "linear-gradient(135deg, var(--fl-btn-a), var(--fl-btn-b))",
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.28), 0 6px 16px -6px color-mix(in srgb, var(--fl-btn-a) 85%, transparent)",
+        width: size, height: size, borderRadius: "50%",
+        background: "linear-gradient(160deg, var(--fl-btn-a), var(--fl-btn-b))",
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.4), inset 0 -1px 0 rgba(0,0,0,0.25), 0 6px 16px -6px rgba(0,0,0,0.6)",
       }}
     >
       <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true">
-        <circle cx="14.5" cy="14.5" r="7" stroke="#fff" strokeWidth="2.6" />
-        <path d="M11.4 14.8l2.5 2.5 4.6-5" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M20 20l5.4 5.4" stroke="#fff" strokeWidth="2.8" strokeLinecap="round" />
+        <circle cx="14.5" cy="14.5" r="7" stroke="var(--fl-on-brand)" strokeWidth="2.6" />
+        <path d="M11.4 14.8l2.5 2.5 4.6-5" stroke="var(--fl-on-brand)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M20 20l5.4 5.4" stroke="var(--fl-on-brand)" strokeWidth="2.8" strokeLinecap="round" />
       </svg>
     </span>
   );
@@ -280,7 +298,7 @@ function Logo({ onClick }) {
   const inner = (
     <>
       <LogoMark />
-      <span style={{ color: C.ink, fontFamily: DISPLAY, fontWeight: 700, letterSpacing: "-0.03em", fontSize: "1.2rem" }}>FactLens</span>
+      <span className="fl-chrome-text" style={{ fontFamily: DISPLAY, fontWeight: 800, letterSpacing: "-0.02em", fontSize: "1.18rem", textTransform: "uppercase" }}>FactLens</span>
     </>
   );
   return onClick
@@ -328,6 +346,7 @@ function Disclosure({ icon: Icon, title, subtitle, defaultOpen = false, children
 const VERDICT_ICON = { Supported: CheckCircle2, Refuted: XCircle, "Not Enough Evidence": HelpCircle, "Not Applicable": HelpCircle, Mixed: AlertTriangle };
 const VERDICT_TEXT_COLOR = { Supported: C.supported, Refuted: C.refuted, "Not Enough Evidence": C.warn, "Not Applicable": C.inkFaint, Mixed: C.mixed };
 const VERDICT_SOFT = { Supported: C.supportedSoft, Refuted: C.refutedSoft, "Not Enough Evidence": C.warnSoft, Mixed: C.mixedSoft };
+const displayVerdict = (verdict) => verdict === "Non-Checkable" ? "Non Checkable" : verdict;
 
 const tint = (color, pct = 30) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
 
@@ -341,7 +360,7 @@ function VerdictStamp({ verdict, verdictUr }) {
       style={{ color, backgroundColor: VERDICT_SOFT[verdict] || C.paperSoft, border: `1px solid ${tint(color, 42)}`, boxShadow: `0 0 30px -8px ${tint(color, 55)}` }}
     >
       <Icon className="w-5 h-5" strokeWidth={2.4} />
-      <span style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "1.2rem", letterSpacing: "-0.02em" }}>{verdictUr ? `${verdictUr} · ${verdict}` : verdict}</span>
+      <span style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "1.2rem", letterSpacing: "-0.02em" }}>{verdictUr ? `${verdictUr} · ${displayVerdict(verdict)}` : displayVerdict(verdict)}</span>
     </div>
   );
 }
@@ -358,7 +377,7 @@ function Pill({ color, bg, icon: Icon, children }) {
 function VerdictPill({ verdict, verdictUr }) {
   return (
     <Pill color={VERDICT_TEXT_COLOR[verdict] || C.inkFaint} bg={VERDICT_SOFT[verdict] || C.paperSoft} icon={VERDICT_ICON[verdict] || HelpCircle}>
-      {verdictUr ? `${verdictUr} (${verdict})` : verdict}
+      {verdictUr ? `${verdictUr} (${displayVerdict(verdict)})` : displayVerdict(verdict)}
     </Pill>
   );
 }
@@ -376,7 +395,7 @@ function NonCheckablePill({ label = "Not Checkable" }) {
 const RUN_STEPS = [
   { label: "Resolve references", tool: "LingMessCoref" },
   { label: "Extract claims", tool: "spaCy" },
-  { label: "Retrieve evidence", tool: "BM25 + bge-base" },
+  { label: "Retrieve evidence", tool: "BM25 + bge base" },
   { label: "Verify with NLI", tool: "DeBERTa v3" },
 ];
 
@@ -388,6 +407,15 @@ const HERO_EXAMPLES = [
     confidence: "96%",
     receipt: "The tower was completed and opened in 1889, according to the benchmark record.",
     dir: "ltr",
+  },
+  {
+    claim: "Refugees from that country are all criminals who should be sent back.",
+    verdict: "Potential hate cues",
+    source: "Context review",
+    confidence: "Language review",
+    receipt: "A group wide criminality claim and exclusionary wording are flagged for careful context review.",
+    dir: "ltr",
+    kind: "hate",
   },
   {
     claim: "The COVID 19 vaccine causes infertility in most patients.",
@@ -418,8 +446,19 @@ const HERO_EXAMPLES = [
 function HeroRun() {
   const [exIdx, setExIdx] = useState(0);
   const [stepIdx, setStepIdx] = useState(0); // 0..3 running, 4 = verdict landed
+  const [isVisible, setIsVisible] = useState(false);
+  const worldRef = useRef(null);
 
   useEffect(() => {
+    const world = worldRef.current;
+    if (!world) return undefined;
+    const observer = new IntersectionObserver(([entry]) => setIsVisible(Boolean(entry?.isIntersecting)), { threshold: 0.15 });
+    observer.observe(world);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!isVisible) return undefined;
     const t = setInterval(() => {
       setStepIdx((prev) => {
         if (prev < 4) return prev + 1;
@@ -428,122 +467,92 @@ function HeroRun() {
       });
     }, stepIdx === 4 ? 2200 : 620);
     return () => clearInterval(t);
-  }, [stepIdx]);
+  }, [isVisible, stepIdx]);
 
   const ex = HERO_EXAMPLES[exIdx];
-  const verdictColor = ex.verdict === "Opinion" ? C.opinion : (VERDICT_TEXT_COLOR[ex.verdict] || C.supported);
-  const verdictSoft = ex.verdict === "Opinion" ? C.opinionSoft : (VERDICT_SOFT[ex.verdict] || C.supportedSoft);
-  const VerdictIcon = ex.verdict === "Opinion" ? MessageSquare : (VERDICT_ICON[ex.verdict] || CheckCircle2);
+  const isHateExample = ex.kind === "hate";
+  const VerdictIcon = isHateExample ? AlertTriangle : ex.verdict === "Opinion" ? MessageSquare : (VERDICT_ICON[ex.verdict] || CheckCircle2);
+  const verdictColor = isHateExample ? "#D88D71" : ex.verdict === "Opinion" ? C.opinion : (VERDICT_TEXT_COLOR[ex.verdict] || C.supported);
 
   return (
-    <div
-      className="fl-card fl-hero-tilt fl-hero-review-card relative overflow-hidden"
-      style={{
-        backgroundColor: C.paperRaised,
-        boxShadow: C.shadowLg,
-        borderRadius: 18,
-        borderColor: C.lineStrong,
-      }}
-      role="region"
-      aria-label="Live example showing how a claim is checked"
-    >
-      <div className="flex items-center justify-between px-5 py-3.5" style={{ borderBottom: `1px solid ${C.line}`, backgroundColor: C.paperSoft }}>
-        <span className="flex items-center gap-2 text-xs" style={{ color: C.inkSoft, fontFamily: MONO }}>
-          <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: C.brand, boxShadow: `0 0 10px ${tint(C.brand, 80)}` }} />
-          LIVE REVIEW · {exIdx + 1}/{HERO_EXAMPLES.length}
-        </span>
-        <div className="flex items-center gap-1.5">
-          {HERO_EXAMPLES.map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => { setExIdx(idx); setStepIdx(0); }}
-              className="w-2 h-2 rounded-full transition-all"
-              style={{
-                backgroundColor: idx === exIdx ? C.brand : C.lineStrong,
-                transform: idx === exIdx ? "scale(1.25)" : "scale(1)",
-              }}
-              aria-label={`Show example ${idx + 1}`}
-            />
+    <div ref={worldRef} className="fl-fact-world" role="region" aria-label="A live demonstration of fact checking and hate speech review">
+      <div className="fl-world-topline">
+        <span className={isHateExample ? "is-context" : ""}><i /> {isHateExample ? "HATE SPEECH REVIEW" : "LIVE CASE STUDY"}</span>
+        <span>{String(exIdx + 1).padStart(2, "0")} <b>/</b> {String(HERO_EXAMPLES.length).padStart(2, "0")}</span>
+      </div>
+      <div className={`fl-world-stage ${isHateExample ? "is-hate-review" : ""}`}>
+        <Suspense fallback={<div className="fl-world-webgl fl-world-webgl-loading" aria-hidden="true" />}>
+          <FactLensWorld step={stepIdx} />
+        </Suspense>
+        <svg className="fl-world-routes" viewBox="0 0 900 660" preserveAspectRatio="none" aria-hidden="true">
+          <path className={stepIdx >= 1 ? "is-lit" : ""} d="M130 220 C235 195 245 220 342 285" />
+          <path className={stepIdx >= 2 ? "is-lit" : ""} d="M775 175 C650 185 638 225 560 285" />
+          <path className={stepIdx >= 3 ? "is-lit" : ""} d="M760 470 C660 438 645 397 555 365" />
+          <path className={stepIdx >= 4 ? "is-lit" : ""} d="M155 465 C260 440 270 397 350 365" />
+          <circle cx="130" cy="220" r="4" /><circle cx="775" cy="175" r="4" />
+          <circle cx="760" cy="470" r="4" /><circle cx="155" cy="465" r="4" />
+        </svg>
+        <div className="fl-world-claim" aria-live="polite">
+          <span className="fl-world-lens-label">{isHateExample ? "HARMFUL LANGUAGE UNDER REVIEW" : "CLAIM UNDER REVIEW"}</span>
+          <p dir={ex.dir} key={`${exIdx}-claim`}>{ex.claim}</p>
+          <span className="fl-world-lens-state">{isHateExample ? (stepIdx >= 4 ? "CONTEXT REVIEW COMPLETE" : "CHECKING TARGET AND CUES") : stepIdx >= 4 ? "EVIDENCE ALIGNED" : RUN_STEPS[Math.min(stepIdx, RUN_STEPS.length - 1)].label.toUpperCase()}</span>
+          <i className={stepIdx >= 4 ? "is-settled" : "is-reading"} />
+        </div>
+        <div className={`fl-world-node fl-world-node-language ${stepIdx >= 1 ? "is-active" : ""} ${isHateExample ? "is-context-node" : ""}`}>
+          <span className="fl-world-node-symbol">{isHateExample ? <MessageSquare /> : <Languages />}</span><span><small>{isHateExample ? "01 · LANGUAGE CUES" : "01 · LANGUAGE"}</small><b>{isHateExample ? stepIdx >= 1 ? "Group directed wording" : "Reading language" : stepIdx >= 1 ? "English + Urdu" : "Reading claim"}</b></span>
+        </div>
+        <div className={`fl-world-node fl-world-node-source ${stepIdx >= 2 ? "is-active" : ""} ${isHateExample ? "is-context-node" : ""}`}>
+          <span className="fl-world-node-symbol">{isHateExample ? <UsersRound /> : <Database />}</span><span><small>{isHateExample ? "02 · TARGET GROUP" : "02 · EVIDENCE"}</small><b>{stepIdx >= 2 ? (isHateExample ? "Refugees" : ex.source) : isHateExample ? "Who is affected?" : "Source retrieval"}</b></span>
+        </div>
+        <div className={`fl-world-node fl-world-node-context ${stepIdx >= 3 ? "is-active" : ""} ${isHateExample ? "is-context-node" : ""}`}>
+          <span className="fl-world-node-symbol"><ShieldCheck /></span><span><small>03 · {isHateExample ? "HARM REVIEW" : "CONTEXT"}</small><b>{stepIdx >= 3 ? (isHateExample ? "Meaning and impact" : "Harm review") : isHateExample ? "Reading context" : "Language check"}</b></span>
+        </div>
+        <div className={`fl-world-verdict ${stepIdx >= 4 ? "is-visible" : ""} ${isHateExample ? "is-context-verdict" : ""}`} style={{ "--world-verdict": verdictColor }}>
+          {stepIdx >= 4 ? <><VerdictIcon /><span>{ex.verdict}</span><small>{ex.confidence === "Unavailable" ? "context considered" : `${ex.confidence} confidence`}</small></> : <><span className="fl-world-verdict-pulse" /><span>Reading the record</span></>}
+        </div>
+      </div>
+      <div className="fl-world-footline">
+        <span>{stepIdx >= 3 ? ex.receipt : isHateExample ? "A language cue is reviewed with its target and context." : "One claim travels through language, evidence, and context."}</span>
+        <div className="fl-world-scrubber" aria-label={`Example ${exIdx + 1} of ${HERO_EXAMPLES.length}`}>
+          {HERO_EXAMPLES.map((example, index) => (
+            <button key={example.claim} type="button" aria-label={`Show case ${index + 1}`} aria-pressed={index === exIdx} onClick={() => { setExIdx(index); setStepIdx(0); }} />
           ))}
         </div>
       </div>
+    </div>
+  );
+}
 
-      <div className="fl-orbit-heading px-5 pt-4">
-        <div><span>THE EVIDENCE FIELD</span><strong>One claim. Three lenses.</strong></div>
-        <span className="fl-orbit-stage">{stepIdx >= 4 ? "REVIEW COMPLETE" : RUN_STEPS[Math.min(stepIdx, RUN_STEPS.length - 1)].label.toUpperCase()}</span>
+function CinematicStage({ children }) {
+  const stageRef = useRef(null);
+  const trackPointer = useCallback((event) => {
+    if (event.pointerType === "touch" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const stage = stageRef.current;
+    const bounds = stage?.getBoundingClientRect();
+    if (!stage || !bounds) return;
+    const x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
+    const y = ((event.clientY - bounds.top) / bounds.height) * 2 - 1;
+    const compact = window.innerWidth <= 640;
+    stage.style.setProperty("--fl-scene-tilt-x", `${(-y * (compact ? 6 : 13)).toFixed(2)}deg`);
+    stage.style.setProperty("--fl-scene-tilt-y", `${(x * (compact ? 8 : 19)).toFixed(2)}deg`);
+    stage.style.setProperty("--fl-scene-light-x", `${50 + x * 36}%`);
+    stage.style.setProperty("--fl-scene-light-y", `${42 + y * 34}%`);
+  }, []);
+  const resetPointer = useCallback(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    ["--fl-scene-tilt-x", "--fl-scene-tilt-y", "--fl-scene-light-x", "--fl-scene-light-y"].forEach((property) => stage.style.removeProperty(property));
+  }, []);
+
+  return (
+    <div ref={stageRef} className="fl-cinematic-stage" onPointerMove={trackPointer} onPointerLeave={resetPointer}>
+      <div className="fl-cinematic-halo" aria-hidden="true" />
+      <div className="fl-cinematic-ring fl-cinematic-ring-wide" aria-hidden="true"><i /><span /></div>
+      <div className="fl-cinematic-ring fl-cinematic-ring-tall" aria-hidden="true"><i /><span /></div>
+      <div className="fl-cinematic-rig">
+        <div className="fl-cinematic-card">{children}</div>
       </div>
-
-      <div className="fl-evidence-orbit" key={exIdx}>
-        <div className="fl-conveyor-track" aria-hidden="true" />
-        {[0, 1, 2].map((bead) => <span key={bead} className="fl-conveyor-bead" style={{ animationDelay: `${bead * -2.3}s` }} aria-hidden="true" />)}
-        <div className={`fl-flow-card fl-flow-card-source ${stepIdx >= 2 ? "is-lit" : ""}`} aria-hidden="true">
-          <small>RECEIPT</small><b>{stepIdx >= 2 ? "PASSAGE FOUND" : "SEARCHING"}</b>
-        </div>
-        <div className={`fl-flow-card fl-flow-card-context ${stepIdx >= 4 ? "is-lit" : ""}`} aria-hidden="true">
-          <small>CONTEXT</small><b>{stepIdx >= 4 ? "REVIEW CLEAR" : "UNDER REVIEW"}</b>
-        </div>
-        <svg className="fl-orbit-svg" viewBox="0 0 380 280" aria-hidden="true">
-          <circle className="fl-orbit-ring fl-orbit-ring-outer" cx="190" cy="140" r="116" />
-          <circle className="fl-orbit-ring fl-orbit-ring-inner" cx="190" cy="140" r="82" />
-          <path className={`fl-orbit-link ${stepIdx >= 2 ? "is-lit" : ""}`} d="M190 45 Q190 83 190 100" />
-          <path className={`fl-orbit-link ${stepIdx >= 3 ? "is-lit" : ""}`} d="M132 224 Q146 180 166 154" />
-          <path className={`fl-orbit-link ${stepIdx >= 4 ? "is-lit" : ""}`} d="M248 224 Q234 180 214 154" />
-        </svg>
-
-        <div className="fl-orbit-core" dir={ex.dir}>
-          <span>CLAIM UNDER REVIEW</span>
-          <p key={`claim-${exIdx}`}>{ex.claim}</p>
-          <i className={stepIdx < 4 ? "is-scanning" : "is-settled"} />
-        </div>
-
-        <div className={`fl-orbit-node fl-orbit-node-source ${stepIdx >= 2 ? "is-resolved" : stepIdx === 1 ? "is-active" : ""}`}>
-          <span className="fl-orbit-node-icon"><Database /></span><span className="fl-orbit-node-copy"><b>{ex.source}</b><small>{stepIdx >= 2 ? "PASSAGE FOUND" : stepIdx === 1 ? "SEARCHING" : "SOURCE INDEX"}</small></span>
-          {stepIdx >= 3 && <CheckCircle2 className="fl-orbit-node-check" />}
-        </div>
-        <div className={`fl-orbit-node fl-orbit-node-language ${stepIdx >= 1 ? "is-resolved" : stepIdx === 0 ? "is-active" : ""}`}>
-          <span className="fl-orbit-node-icon"><Languages /></span><span className="fl-orbit-node-copy"><b>Language lens</b><small>{stepIdx >= 1 ? "CLAIM PARSED" : "READING CLAIM"}</small></span>
-          {stepIdx >= 2 && <CheckCircle2 className="fl-orbit-node-check" />}
-        </div>
-        <div className={`fl-orbit-node fl-orbit-node-context ${stepIdx >= 4 ? "is-resolved" : stepIdx === 3 ? "is-active" : ""}`}>
-          <span className="fl-orbit-node-icon"><ShieldCheck /></span><span className="fl-orbit-node-copy"><b>Context lens</b><small>{stepIdx >= 4 ? "VERDICT READY" : stepIdx === 3 ? "SCORING" : "HARM REVIEW"}</small></span>
-          {stepIdx >= 4 && <CheckCircle2 className="fl-orbit-node-check" />}
-        </div>
-
-        <span className="fl-orbit-satellite fl-orbit-satellite-a" />
-        <span className="fl-orbit-satellite fl-orbit-satellite-b" />
-      </div>
-
-      <div className={`fl-orbit-receipt mx-5 ${stepIdx >= 3 ? "is-visible" : ""}`}>
-        <div><Database /><span><b>PASSAGE MATCH</b><small>{ex.source} · Retrieved evidence</small></span></div>
-        <p>{ex.receipt}</p>
-      </div>
-
-      <div className="fl-orbit-progress px-5 pb-4">
-        <div className="fl-orbit-progress-track">{RUN_STEPS.map((step, index) => <span key={step.label} className={stepIdx > index ? "is-done" : stepIdx === index ? "is-current" : ""} />)}</div>
-        <div className="flex items-center justify-between mt-2 text-[10px]" style={{ color: C.inkFaint, fontFamily: MONO }}><span>{stepIdx >= 4 ? "All checks resolved" : RUN_STEPS[Math.min(stepIdx, RUN_STEPS.length - 1)].label}</span><span>{RUN_STEPS[Math.min(stepIdx, RUN_STEPS.length - 1)].tool}</span></div>
-      </div>
-
-      <div className="flex items-center justify-between gap-3 px-5 py-4" style={{ borderTop: `1px solid ${C.line}`, backgroundColor: C.paperSoft }}>
-        <span className="text-xs" style={{ color: C.inkFaint, fontFamily: MONO }}>
-          verdict {stepIdx >= 4 && ex.confidence !== "Unavailable" ? `· ${ex.confidence}` : ""}
-        </span>
-        {stepIdx >= 4 ? (
-          <span
-            key={`${exIdx}-v`}
-            className="fl-pop-in inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold"
-            style={{ color: verdictColor, backgroundColor: verdictSoft, border: `1px solid ${tint(verdictColor, 40)}`, boxShadow: `0 0 24px -6px ${tint(verdictColor, 55)}` }}
-          >
-            <VerdictIcon className="w-4 h-4" strokeWidth={2.4} />
-            {ex.verdict}
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 text-xs" style={{ color: C.inkFaint, fontFamily: MONO }}>
-            <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: C.brand }} />
-            evaluating…
-          </span>
-        )}
-      </div>
+      <div className="fl-cinematic-glint" aria-hidden="true" />
     </div>
   );
 }
@@ -583,6 +592,59 @@ function Toast({ message, onDone }) {
   );
 }
 
+function FactLensPreloader() {
+  const [visible, setVisible] = useState(() => typeof window !== "undefined" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  const [leaving, setLeaving] = useState(false);
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    const startedAt = window.performance.now();
+    const progressTimer = window.setInterval(() => {
+      const elapsed = window.performance.now() - startedAt;
+      setProgress(Math.min(100, Math.floor((elapsed / 1650) * 100)));
+    }, 24);
+    const exitTimer = window.setTimeout(() => setLeaving(true), 1120);
+    const closeTimer = window.setTimeout(() => setVisible(false), 1890);
+    return () => {
+      window.clearInterval(progressTimer);
+      window.clearTimeout(exitTimer);
+      window.clearTimeout(closeTimer);
+    };
+  }, [visible]);
+
+  if (!visible) return null;
+  const bootLetters = "FactLens".split("");
+  return (
+    <div className={`fl-preloader${leaving ? " is-leaving" : ""}`} role="status" aria-live="polite" aria-label={`FactLens is loading, ${progress}%`}>
+      <div className="fl-boot-blueprint" aria-hidden="true"><i /><i /><i /></div>
+      <span className="fl-boot-corner is-tl">FACTLENS / EVIDENCE ENGINE</span>
+      <span className="fl-boot-corner is-tr">EN · اردو</span>
+      <span className="fl-boot-corner is-bl">TWO LENSES</span>
+      <span className="fl-boot-corner is-br">FACT CHECK · HATE REVIEW</span>
+      <div className="fl-boot-inner">
+        <div className="fl-boot-stack" aria-hidden="true">
+          <span className="fl-boot-stack-layer is-base" />
+          <span className="fl-boot-stack-layer is-middle" />
+          <span className="fl-boot-stack-layer is-top" />
+          <span className="fl-boot-stack-glint" />
+          <span className="fl-boot-stack-mark"><Search strokeWidth={2.1} /></span>
+        </div>
+        <p className="fl-boot-wordmark" aria-hidden="true">
+          {bootLetters.map((letter, index) => <span key={`${letter}-${index}`} className={index > 3 ? "is-brand" : ""} style={{ "--fl-li": index }}>{letter}</span>)}
+        </p>
+        <p className="fl-boot-status" aria-hidden="true">
+          <span>opening the evidence lens</span>
+          <span>bringing claims into focus</span>
+          <span>preparing both review paths</span>
+          <span>making room for the receipts</span>
+        </p>
+        <div className="fl-boot-meter" role="progressbar" aria-label="Loading FactLens" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} style={{ "--fl-boot-pct": progress }}><i /><b>{progress}%</b></div>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // SCREEN 1 - INPUT
 // ---------------------------------------------------------------------------
@@ -592,7 +654,7 @@ const CATEGORY_COLOR = { factcheck: C.brand, hatespeech: C.warn };
 
 // Interactive cursor-colored pixel grid (inspired by Render's compute matrix):
 // draws subtle grid lines and lights up hovered + neighboring cells with dithered neon pixel blocks that trail and fade.
-function CursorPixelGrid() {
+function CursorPixelGrid({ palette = "green", clipSelector = null } = {}) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -601,12 +663,19 @@ function CursorPixelGrid() {
     const ctx = canvas.getContext("2d");
     const CELL = 64;
     const SUB = 8; // 8x8 dithered pixel blocks inside each active cell
-    const PALETTE = [
+    const GREEN_PALETTE = [
       [132, 169, 140], // sage green
       [88, 129, 87],   // army green
       [163, 177, 138], // olive sage
       [82, 183, 136],  // forest mint
       [183, 206, 178], // pale sage
+    ];
+    const BROWN_PALETTE = [
+      [143, 98, 68],   // toasted walnut
+      [171, 125, 91],  // warm chestnut
+      [190, 157, 123], // soft caramel
+      [119, 79, 55],   // deep cocoa
+      [216, 195, 169], // pale oat
     ];
     const activeCells = new Map();
     const pointer = { x: -999, y: -999, active: false };
@@ -629,6 +698,8 @@ function CursorPixelGrid() {
         existing.life = Math.max(existing.life, intensity);
         return;
       }
+      const darkTheme = document.documentElement.dataset.theme === "dark";
+      const PALETTE = palette === "warm" && !darkTheme ? BROWN_PALETTE : GREEN_PALETTE;
       const color = PALETTE[(Math.abs(gx * 7 + gy * 13) + Math.floor(Math.random() * 2)) % PALETTE.length];
       // deterministic-looking pixel dither mask per cell
       const mask = [];
@@ -661,20 +732,30 @@ function CursorPixelGrid() {
       const w = window.innerWidth;
       const h = window.innerHeight;
       ctx.clearRect(0, 0, w, h);
+      const clipElement = clipSelector ? document.querySelector(clipSelector) : null;
+      const clipBottom = clipElement ? Math.max(0, Math.min(h, clipElement.getBoundingClientRect().top)) : h;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, clipBottom);
+      ctx.clip();
+
+      const darkTheme = document.documentElement.dataset.theme === "dark";
+      const warmLight = palette === "warm" && !darkTheme;
 
       // subtle cursor radial glow
       if (pointer.active) {
         const grad = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 240);
-        grad.addColorStop(0, "rgba(132, 169, 140, 0.14)");
-        grad.addColorStop(0.5, "rgba(88, 129, 87, 0.06)");
+        grad.addColorStop(0, warmLight ? "rgba(171, 125, 91, 0.16)" : "rgba(132, 169, 140, 0.14)");
+        grad.addColorStop(0.5, warmLight ? "rgba(119, 79, 55, 0.07)" : "rgba(88, 129, 87, 0.06)");
         grad.addColorStop(1, "transparent");
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, w, h);
       }
 
       // Keep the pixel grid visible against both paper and charcoal surfaces.
-      const darkTheme = document.documentElement.dataset.theme === "dark";
-      ctx.strokeStyle = darkTheme ? "rgba(160, 201, 168, 0.12)" : "rgba(31, 72, 44, 0.17)";
+      ctx.strokeStyle = darkTheme
+        ? "rgba(160, 201, 168, 0.12)"
+        : warmLight ? "rgba(107, 73, 51, 0.19)" : "rgba(31, 72, 44, 0.17)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let x = 0; x <= w; x += CELL) {
@@ -705,7 +786,7 @@ function CursorPixelGrid() {
 
         for (const [cx, cy, bright] of cell.mask) {
           ctx.fillStyle = bright
-            ? `rgba(245, 247, 245, ${cell.life * 0.65})`
+            ? `rgba(${warmLight ? "255, 246, 232" : "245, 247, 245"}, ${cell.life * 0.65})`
             : `rgba(${r}, ${g}, ${b}, ${cell.life * 0.8})`;
           ctx.fillRect(x0 + cx * subSize + 1, y0 + cy * subSize + 1, subSize - 1.5, subSize - 1.5);
         }
@@ -713,6 +794,7 @@ function CursorPixelGrid() {
         ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${cell.life * 0.65})`;
         ctx.strokeRect(x0 + 0.5, y0 + 0.5, CELL - 1, CELL - 1);
       }
+      ctx.restore();
 
       raf = requestAnimationFrame(draw);
     };
@@ -733,7 +815,7 @@ function CursorPixelGrid() {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseleave", onLeave);
     };
-  }, []);
+  }, [palette, clipSelector]);
 
   return <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-0" aria-hidden="true" />;
 }
@@ -744,9 +826,9 @@ const MEGA_MENUS = {
       {
         heading: "VERIFICATION ENGINES",
         items: [
-          { title: "Fact Verification", desc: "7-stage claim extraction, BM25 + BGE retrieval & DeBERTa NLI.", action: "pipeline:fact" },
+          { title: "Fact Verification", desc: "Seven stage claim extraction, BM25 + BGE retrieval and DeBERTa NLI.", action: "pipeline:fact" },
           { title: "Hate Speech Module", desc: "Hate / Offensive / Normal classification with target & cues.", action: "pipeline:hate" },
-          { title: "Bilingual Urdu Engine", desc: "Auto-detects Urdu script, translates & maps regional evidence.", action: "sample:urdu" },
+          { title: "Bilingual Urdu Engine", desc: "Auto detects Urdu script, translates and maps regional evidence.", action: "sample:urdu" },
         ],
       },
       {
@@ -759,9 +841,9 @@ const MEGA_MENUS = {
       },
     ],
     feature: {
-      badge: "DUAL-LENS PIPELINE",
+      badge: "DUAL LENS PIPELINE",
       title: "Fact Checking + Contextual Harm in one Case File",
-      desc: "Inspect atomic sub-claims, coreference links, BM25 scores and Wikipedia fallbacks in real time.",
+      desc: "Inspect atomic sub claims, coreference links, BM25 scores and Wikipedia fallbacks in real time.",
       action: "scroll:pipeline",
       cta: "Explore the curve",
     },
@@ -780,7 +862,7 @@ const MEGA_MENUS = {
         heading: "URDU & HATE SPEECH",
         items: [
           { title: "UrduFactCheck & ULNC", desc: "Regional Urdu news & fact verification corpus.", action: "sample:urdu" },
-          { title: "HateXplain (19.1k)", desc: "Target group & rationale-annotated hate speech dataset.", action: "pipeline:hate" },
+          { title: "HateXplain (19.1k)", desc: "Target group and rationale annotated hate speech dataset.", action: "pipeline:hate" },
           { title: "HateCheck Suite", desc: "Diagnostic tests for negation, slurs & neutral mentions.", action: "pipeline:hate" },
         ],
       },
@@ -788,7 +870,7 @@ const MEGA_MENUS = {
     feature: {
       badge: "UNIFIED CORPUS",
       title: "Hybrid Sparse + Dense Search",
-      desc: "BM25Plus lexical matching paired with BAAI/bge-base-en-v1.5 embeddings and bounded retry.",
+      desc: "BM25Plus lexical matching paired with BAAI bge base en 1.5 embeddings and bounded retry.",
       action: "scroll:samples",
       cta: "Try a sample",
     },
@@ -800,7 +882,7 @@ const MEGA_MENUS = {
         items: [
           { title: "LingMessCoref", desc: "Resolves pronouns across sentences automatically.", action: "sample:coref" },
           { title: "spaCy Dependency Rules", desc: "Separates checkable facts from subjective opinions & fragments.", action: "sample:opinion" },
-          { title: "DeBERTa-v3 NLI", desc: "Cross-encoder scoring Supported, Refuted & Not Enough Evidence.", action: "scroll:pipeline" },
+          { title: "DeBERTa v3 NLI", desc: "Cross encoder scoring Supported, Refuted and Not Enough Evidence.", action: "scroll:pipeline" },
         ],
       },
       {
@@ -853,8 +935,11 @@ function MegaMenuNav({ onAction, onOpenCases, caseCount }) {
                   key={key}
                   type="button"
                   onMouseEnter={() => open(key)}
+                  onFocus={() => open(key)}
                   onClick={() => setOpenMenu(isOpen ? null : key)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors"
+                  aria-expanded={isOpen}
+                  aria-controls="fl-mega-panel"
+                  className="fl-mega-trigger inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors"
                   style={{
                     color: isOpen ? C.ink : C.inkSoft,
                     backgroundColor: isOpen ? C.paperSoft : "transparent",
@@ -901,8 +986,11 @@ function MegaMenuNav({ onAction, onOpenCases, caseCount }) {
 
       {activeData && (
         <div
+          id="fl-mega-panel"
+          role="region"
+          aria-label={`${openMenu} menu`}
           onMouseEnter={() => clearTimeout(closeTimer.current)}
-          className="fl-menu-drop absolute left-0 right-0 top-16 z-50 border-b"
+          className="fl-menu-drop absolute left-0 right-0 top-16 z-50"
           style={{
             backgroundColor: C.paperRaised,
             backdropFilter: "blur(20px)",
@@ -910,23 +998,26 @@ function MegaMenuNav({ onAction, onOpenCases, caseCount }) {
             boxShadow: C.shadowLg,
           }}
         >
-          <div className="w-full px-5 sm:px-8 xl:px-12 2xl:px-16 py-7 grid md:grid-cols-[1fr_1fr_290px] gap-8">
+          <div className="fl-mega-panel w-full px-5 sm:px-8 xl:px-12 2xl:px-16 py-7">
+            <div className="fl-mega-heading"><span>FACTLENS / EXPLORE</span><b>{openMenu}</b><i /></div>
+            <div className="fl-mega-grid grid md:grid-cols-[1fr_1fr_290px] gap-8">
             {activeData.columns.map((col) => (
-              <div key={col.heading}>
-                <p className="text-[10px] font-bold uppercase tracking-widest mb-3" style={{ color: C.inkFaint, fontFamily: MONO }}>{col.heading}</p>
-                <div className="flex flex-col gap-1">
-                  {col.items.map((item) => (
+              <div className="fl-mega-column" key={col.heading}>
+                <p className="fl-mega-column-title text-[10px] font-bold uppercase tracking-widest mb-3" style={{ color: C.inkFaint, fontFamily: MONO }}>{col.heading}</p>
+                <div className="flex flex-col gap-1.5">
+                  {col.items.map((item, itemIndex) => (
                     <button
                       key={item.title}
                       type="button"
                       onClick={() => { setOpenMenu(null); onAction(item.action); }}
-                      className="text-left p-2.5 rounded-xl transition-all hover:bg-[var(--fl-paper-soft)] group"
+                      className="fl-mega-item text-left p-2.5 rounded-xl transition-all group"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold transition-colors" style={{ color: C.ink, fontFamily: BODY }}>{item.title}</span>
-                        <ArrowRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" style={{ color: C.brand }} />
+                      <div className="flex items-center gap-2.5">
+                        <span className="fl-mega-item-index">{String(itemIndex + 1).padStart(2, "0")}</span>
+                        <span className="fl-mega-item-title flex-1 text-sm font-semibold transition-colors" style={{ color: C.ink, fontFamily: BODY }}>{item.title}</span>
+                        <ArrowRight className="fl-mega-item-arrow w-3.5 h-3.5" style={{ color: C.brand }} />
                       </div>
-                      <p className="text-xs mt-0.5 leading-snug" style={{ color: C.inkFaint, fontFamily: BODY }}>{item.desc}</p>
+                      <p className="fl-mega-item-desc text-xs mt-0.5 leading-snug" style={{ color: C.inkFaint, fontFamily: BODY }}>{item.desc}</p>
                     </button>
                   ))}
                 </div>
@@ -934,7 +1025,7 @@ function MegaMenuNav({ onAction, onOpenCases, caseCount }) {
             ))}
 
             <div
-              className="p-5 rounded-2xl flex flex-col justify-between relative overflow-hidden"
+              className="fl-mega-feature p-5 rounded-2xl flex flex-col justify-between relative overflow-hidden"
               style={{
                 background: "linear-gradient(145deg, rgba(88, 129, 87, 0.24), rgba(132, 169, 140, 0.1))",
                 border: `1px solid ${C.lineStrong}`,
@@ -944,6 +1035,7 @@ function MegaMenuNav({ onAction, onOpenCases, caseCount }) {
                 <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider mb-2.5" style={{ backgroundColor: C.brandSoft, color: C.brandInk, fontFamily: MONO }}>
                   {activeData.feature.badge}
                 </span>
+                <span className="fl-mega-feature-mark"><Network aria-hidden="true" /></span>
                 <p className="text-sm font-bold leading-snug" style={{ color: C.ink, fontFamily: DISPLAY }}>{activeData.feature.title}</p>
                 <p className="text-xs mt-2 leading-relaxed" style={{ color: C.inkSoft, fontFamily: BODY }}>{activeData.feature.desc}</p>
               </div>
@@ -957,6 +1049,7 @@ function MegaMenuNav({ onAction, onOpenCases, caseCount }) {
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
+            </div>
           </div>
         </div>
       )}
@@ -964,11 +1057,390 @@ function MegaMenuNav({ onAction, onOpenCases, caseCount }) {
   );
 }
 
+function FactLensStorySection({ onFactStory, onHateStory }) {
+  const factChapterRef = useRef(null);
+  const hateChapterRef = useRef(null);
+  const factSceneRef = useRef(null);
+  const hateSceneRef = useRef(null);
+  const walkerRef = useRef(null);
+  const factTransferRef = useRef(null);
+  const hateTransferRef = useRef(null);
+  const lastScrollY = useRef(0);
+  const scrollDirectionRef = useRef("down");
+  const [walkStep, setWalkStep] = useState("message");
+  const [storySampleIndex, setStorySampleIndex] = useState(0);
+  const [typedLength, setTypedLength] = useState(0);
+  const walkStepRef = useRef("message");
+  const currentStorySample = STORY_WALKTHROUGHS[storySampleIndex];
+  const currentStorySampleRef = useRef(currentStorySample);
+  const scheduleWalkerUpdate = useRef(null);
+  useEffect(() => {
+    currentStorySampleRef.current = currentStorySample;
+  }, [currentStorySample]);
+  const visibleClaim = walkStep === "typing" ? currentStorySample.text.slice(0, typedLength)
+    : ["checking", "result"].includes(walkStep) ? currentStorySample.text : "";
+  const currentHateSample = HATE_STORY_EXAMPLES[storySampleIndex % HATE_STORY_EXAMPLES.length];
+  const hateSampleText = currentHateSample.text;
+  const visibleHateText = walkStep === "typing" ? hateSampleText.slice(0, typedLength)
+    : ["checking", "result"].includes(walkStep) ? hateSampleText : "";
+  const StoryVerdictIcon = currentStorySample.verdict === "Supported" ? CheckCircle2
+    : currentStorySample.verdict === "Refuted" ? XCircle
+      : currentStorySample.verdict === "Mixed" ? AlertTriangle : currentStorySample.verdict === "Non-Checkable" ? MinusCircle : HelpCircle;
+
+  useEffect(() => {
+    let frame = 0;
+    let idleTimer;
+    lastScrollY.current = window.scrollY;
+    const updateRunner = () => {
+      frame = 0;
+      const factRect = factChapterRef.current?.getBoundingClientRect();
+      const hateRect = hateChapterRef.current?.getBoundingClientRect();
+      if (!factRect || !hateRect) return;
+
+      const viewportHeight = window.innerHeight;
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const isVisible = factRect.top < viewportHeight && hateRect.bottom > 0;
+      const scrollDelta = window.scrollY - lastScrollY.current;
+      lastScrollY.current = window.scrollY;
+      if (scrollDelta !== 0) scrollDirectionRef.current = scrollDelta < 0 ? "up" : "down";
+      const factScene = factSceneRef.current;
+      const hateScene = hateSceneRef.current;
+      const walker = walkerRef.current;
+      const factTransfer = factTransferRef.current;
+      const hateTransfer = hateTransferRef.current;
+      const direction = scrollDirectionRef.current;
+      const factSceneRect = factScene?.getBoundingClientRect();
+      const hateSceneRect = hateScene?.getBoundingClientRect();
+      const factCenter = factSceneRect ? factSceneRect.top + window.scrollY + factSceneRect.height * .5 : 0;
+      const hateCenter = hateSceneRect ? hateSceneRect.top + window.scrollY + hateSceneRect.height * .5 : factCenter + 1;
+      const focusPosition = window.scrollY + viewportHeight * .56;
+      const storyJourney = Math.max(0, Math.min(1, (focusPosition - factCenter) / Math.max(1, hateCenter - factCenter)));
+      const interSceneProgress = Math.max(0, Math.min(1, (storyJourney - .3) / .4));
+      const isCrossingScenes = storyJourney > .3 && storyJourney < .7;
+      if (factScene) {
+        factScene.dataset.stage = walkStepRef.current === "checking" ? "checking" : walkStepRef.current === "result" ? "result" : "typing";
+        factScene.dataset.walkStep = walkStepRef.current;
+        factScene.dataset.mood = walkStepRef.current === "result" ? currentStorySampleRef.current.verdict : "neutral";
+      }
+      if (hateScene) {
+        hateScene.dataset.stage = walkStepRef.current === "checking" ? "checking" : walkStepRef.current === "result" ? "result" : "waiting";
+        hateScene.dataset.walkStep = walkStepRef.current;
+        hateScene.dataset.mood = walkStepRef.current === "result" ? "Hate" : "neutral";
+      }
+      if (walker) {
+        const activeScene = storyJourney < .5 ? factScene : hateScene;
+        const sceneRect = activeScene?.getBoundingClientRect();
+        const routeProgress = { message: .08, take: .08, paste: .92, typing: .92, checking: .92, result: .92, return: .08 }[walkStepRef.current] ?? .08;
+        const figureHeight = walker.getBoundingClientRect().height || 200;
+        const getRoutePoint = (scene, progress) => {
+          try {
+            const routeSvg = scene?.querySelector(".fl-scene-route");
+            const path = routeSvg?.querySelector(window.innerWidth <= 560 ? ".fl-route-mobile" : ".fl-route-desktop");
+            if (!routeSvg || !path) return undefined;
+            const localPoint = path.getPointAtLength(path.getTotalLength() * progress);
+            const routeRect = routeSvg.getBoundingClientRect();
+            const viewBox = routeSvg.viewBox.baseVal;
+            return { x: routeRect.left + (localPoint.x / viewBox.width) * routeRect.width, y: routeRect.top + (localPoint.y / viewBox.height) * routeRect.height };
+          } catch {
+            return undefined;
+          }
+        };
+        let routePoint = getRoutePoint(activeScene, routeProgress);
+        if (isCrossingScenes) {
+          const departure = getRoutePoint(factScene, .92);
+          const arrival = getRoutePoint(hateScene, .08);
+          if (departure && arrival) {
+            const t = interSceneProgress * interSceneProgress * (3 - 2 * interSceneProgress);
+            routePoint = {
+              x: departure.x + (arrival.x - departure.x) * t,
+              y: departure.y + (arrival.y - departure.y) * t + Math.sin(t * Math.PI) * Math.min(86, viewportHeight * .12),
+            };
+          }
+        }
+        const targetLeft = routePoint ? routePoint.x - walker.offsetWidth / 2 : sceneRect ? sceneRect.left + sceneRect.width * .4 - walker.offsetWidth / 2 : 0;
+        const targetTop = routePoint ? routePoint.y : sceneRect ? sceneRect.top + sceneRect.height * .62 : 0;
+        const left = isCrossingScenes
+          ? Math.max(8, Math.min(window.innerWidth - walker.offsetWidth - 8, targetLeft))
+          : sceneRect ? Math.max(sceneRect.left + 8, Math.min(sceneRect.right - walker.offsetWidth - 8, targetLeft)) : 0;
+        const top = isCrossingScenes
+          ? Math.max(82, Math.min(viewportHeight - figureHeight * .48, targetTop))
+          : sceneRect ? Math.max(sceneRect.top + figureHeight * .48, Math.min(sceneRect.bottom - figureHeight * .48, targetTop)) : 0;
+        const scriptedTravel = ["paste", "return"].includes(walkStepRef.current);
+        const scrollTravel = isCrossingScenes && Math.abs(scrollDelta) > 0.5;
+        const moving = scriptedTravel || scrollTravel;
+        walker.style.left = `${left}px`;
+        walker.style.top = `${top}px`;
+        walker.style.opacity = isVisible ? "1" : "0";
+        const facing = isCrossingScenes ? direction === "down" ? "left" : "right" : walkStepRef.current === "take" ? "left" : ["paste", "typing", "checking", "result"].includes(walkStepRef.current) ? "right" : "left";
+        walker.style.transform = `translate3d(0, -50%, 0) scaleX(${facing === "left" ? -1 : 1})`;
+        walker.dataset.direction = facing === "left" ? "down" : "up";
+        walker.dataset.walkStep = walkStepRef.current;
+        walker.dataset.mood = !isCrossingScenes && activeScene === hateScene && walkStepRef.current === "result" ? "Hate" : !isCrossingScenes && walkStepRef.current === "result" ? currentStorySampleRef.current.verdict : "neutral";
+        walker.classList.toggle("is-walking", !reduceMotion && isVisible && moving);
+        walker.classList.toggle("is-scroll-walking", !reduceMotion && isVisible && scrollTravel);
+        walker.classList.toggle("is-taking", !isCrossingScenes && walkStepRef.current === "take");
+        walker.classList.toggle("is-carrying", !isCrossingScenes && walkStepRef.current === "paste");
+        walker.classList.toggle("is-pasting", !isCrossingScenes && walkStepRef.current === "typing");
+        walker.classList.toggle("is-jumping", !isCrossingScenes && walkStepRef.current === "result" && walker.dataset.mood === "Supported");
+        walker.classList.toggle("is-hiding-face", !isCrossingScenes && walkStepRef.current === "result" && walker.dataset.mood === "Refuted");
+        walker.classList.toggle("is-reacting", !isCrossingScenes && walkStepRef.current === "result");
+      }
+      if (factTransfer) {
+        const transfer = { take: 0, paste: .72, typing: 1 }[walkStepRef.current] ?? 0;
+        factTransfer.style.left = `${7 + transfer * 39}%`;
+        factTransfer.style.top = `${39 + transfer * 3}%`;
+        factTransfer.style.opacity = ["take", "paste", "typing"].includes(walkStepRef.current) ? "1" : "0";
+      }
+      if (hateTransfer) {
+        const transfer = { take: 0, paste: .72, typing: 1 }[walkStepRef.current] ?? 0;
+        hateTransfer.style.left = `${7 + transfer * 39}%`;
+        hateTransfer.style.top = `${42 + transfer * 2}%`;
+        hateTransfer.style.opacity = ["take", "paste", "typing"].includes(walkStepRef.current) ? "1" : "0";
+      }
+    };
+    const schedule = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(updateRunner);
+    };
+    scheduleWalkerUpdate.current = schedule;
+    const handleScroll = () => {
+      schedule();
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => {
+        if (!["paste", "return"].includes(walkStepRef.current)) walkerRef.current?.classList.remove("is-walking", "is-scroll-walking");
+      }, 180);
+    };
+    updateRunner();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", schedule);
+      window.clearTimeout(idleTimer);
+      scheduleWalkerUpdate.current = null;
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  useEffect(() => { scheduleWalkerUpdate.current?.(); }, [walkStep, storySampleIndex]);
+
+  useEffect(() => {
+    let timeoutId;
+    let typingInterval;
+    let active = false;
+    let stepIndex = 0;
+    const sequence = [
+      ["message", 1600], ["take", 850], ["paste", 1150], ["typing", 1650], ["checking", 1650], ["result", 2300], ["return", 1050],
+    ];
+    const stop = () => {
+      window.clearTimeout(timeoutId);
+      window.clearInterval(typingInterval);
+      timeoutId = undefined;
+      typingInterval = undefined;
+    };
+    const play = () => {
+      if (!active) return;
+      const [nextStep, duration] = sequence[stepIndex];
+      walkStepRef.current = nextStep;
+      setWalkStep(nextStep);
+      if (nextStep === "typing") {
+        setTypedLength(0);
+        const length = currentStorySampleRef.current.text.length;
+        let count = 0;
+        typingInterval = window.setInterval(() => {
+          count = Math.min(length, count + Math.max(1, Math.ceil(length / 34)));
+          setTypedLength(count);
+          if (count >= length) window.clearInterval(typingInterval);
+        }, 48);
+      }
+      timeoutId = window.setTimeout(() => {
+        stepIndex += 1;
+        if (stepIndex >= sequence.length) {
+          stepIndex = 0;
+          setStorySampleIndex((current) => (current + 1) % STORY_WALKTHROUGHS.length);
+          setTypedLength(0);
+        }
+        play();
+      }, duration);
+    };
+    const visibleScenes = new Set();
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => entry.isIntersecting ? visibleScenes.add(entry.target) : visibleScenes.delete(entry.target));
+      const shouldPlay = visibleScenes.size > 0;
+      if (shouldPlay && !active) { active = true; play(); }
+      if (!shouldPlay && active) { active = false; stop(); }
+    }, { threshold: .14 });
+    if (factSceneRef.current) observer.observe(factSceneRef.current);
+    if (hateSceneRef.current) observer.observe(hateSceneRef.current);
+    return () => { active = false; stop(); observer.disconnect(); };
+  }, []);
+
+  const stages = [
+    ["01", "A claim appears", "A bold headline or forwarded message lands in the feed."],
+    ["02", "A pause before sharing", "Something feels uncertain, so the reader checks first."],
+    ["03", "Evidence is compared", "FactLens retrieves relevant passages and weighs the claim."],
+    ["04", "A clearer picture", "The result includes an explanation and sources, or says evidence is not enough."],
+  ];
+  const harmStages = [
+    ["01", "A comment crosses a line", "A broad accusation about a community appears online."],
+    ["02", "Intent and impact feel unclear", "The reader wants to understand the wording and context."],
+    ["03", "Language is reviewed", "FactLens checks for potentially harmful cues and target language."],
+    ["04", "Context comes into view", "A classification and explanation can inform a careful response."],
+  ];
+  const gatherVectors = [[0, -58], [0, 58], [-70, 0], [70, 0], [-52, -48], [52, -48], [52, 48], [-52, 48]];
+  const gatherChars = (value, offset = 0, delayOffset = 0) => Array.from(value).map((character, index) => {
+    const [x, y] = gatherVectors[(index + offset) % gatherVectors.length];
+    const revealRank = ((index + delayOffset) * 13 + 7) % 34;
+    return <span key={`${value}-${index}`} className="fl-gather-char" style={{ "--fl-gather-x": `${x}px`, "--fl-gather-y": `${y}px`, "--fl-gather-delay": `${Math.floor(revealRank / 3) * 180}ms`, "--fl-gather-tilt": `${(index % 2 ? 1 : -1) * (8 + index % 4 * 3)}deg` }}>{character === " " ? "\u00a0" : character}</span>;
+  });
+
+  return (
+    <>
+    <section className="fl-story" aria-label="Fact checking and harmful language stories">
+      <article ref={factChapterRef} className="fl-story-chapter fl-story-fact" data-fl-reveal>
+        <div className="fl-story-copy">
+          <div className="fl-story-chapter-label"><span>01</span><i /> THE MOMENT OF DOUBT</div>
+          <h3>Don't Just Believe It.<br /><em>Verify It.</em></h3>
+          <p>A surprising post can move faster than its evidence. FactLens helps turn that pause into a source led check, so the reader can inspect what supports a claim and what remains uncertain.</p>
+          <ol className="fl-story-steps">
+            {stages.map(([n, title, detail]) => <li key={n}><span>{n}</span><div><b>{title}</b><small>{detail}</small></div></li>)}
+          </ol>
+          <button type="button" className="fl-story-action" onClick={onFactStory}>Check a claim <ArrowUpRight aria-hidden="true" /></button>
+        </div>
+
+        <div ref={factSceneRef} className="fl-story-scene fl-story-scene-fact" aria-label="Illustration of a reader carrying a post to a laptop, entering it, and reviewing the evidence">
+          <svg className="fl-scene-route" viewBox="0 0 1000 800" preserveAspectRatio="none" aria-hidden="true"><path className="fl-route-desktop" d="M180 500 C245 405 295 410 330 475 S375 535 340 490" /><path className="fl-route-mobile" d="M90 480 C125 525 145 570 150 610 S175 650 165 620" /></svg>
+          <div className="fl-scene-topline"><span>ILLUSTRATIVE FEED</span><span>CLAIM REVIEW / 01</span></div>
+          <div className="fl-feed-post"><div className="fl-feed-account"><span className="fl-feed-avatar">N</span><span><b>Forwarded message</b><small>Looping sample · not a live post</small></span><span className="fl-feed-dots">•••</span></div><div className="fl-feed-headline">“{currentStorySample.text}”</div><div className="fl-feed-meta"><span>{walkStep === "message" ? "NEW MESSAGE" : "CLAIM PICKED UP"}</span><span>{currentStorySample.label}</span></div></div>
+          <div className="fl-story-laptop fl-fact-laptop" aria-label="FactLens laptop review illustration">
+            <div className="fl-laptop-lid"><div className="fl-laptop-camera" /><div className="fl-laptop-screen">
+              <div className="fl-laptop-bar"><span className="fl-mini-brand"><Search /> FactLens</span><span>CLAIM REVIEW</span></div>
+              <label className="fl-laptop-input"><small>PASTE CLAIM TO CHECK</small><textarea rows={3} value={visibleClaim} placeholder="Text will appear here as it is pasted…" readOnly aria-label="Illustrative claim input on laptop" /></label>
+              <div className="fl-laptop-run"><span>Run fact check</span><ArrowRight /></div>
+              <div className="fl-laptop-progress"><i /><i /><i /><i /></div>
+              <div className="fl-laptop-verdict"><span className="fl-verdict-icon"><StoryVerdictIcon /></span><span><small>SAMPLE WALKTHROUGH · RESULT</small><b>{currentStorySample.label}</b><em>{currentStorySample.detail}</em></span></div>
+              <div className="fl-laptop-source"><Database /><span>{currentStorySample.source}</span></div>
+            </div></div><div className="fl-laptop-hinge" /><div className="fl-laptop-base"><span className="fl-laptop-keys" /><span className="fl-laptop-trackpad" /></div>
+          </div>
+          <div ref={factTransferRef} className="fl-text-transfer" aria-hidden="true"><span>“{currentStorySample.text.slice(0, 48)}{currentStorySample.text.length > 48 ? "…" : ""}”</span><i /></div>
+          <span className="fl-scene-coordinate">STORYBOARD EXAMPLE · NOT A LIVE CHECK</span>
+        </div>
+      </article>
+
+      <article ref={hateChapterRef} className="fl-story-chapter fl-story-harm" data-fl-reveal>
+        <div className="fl-story-copy">
+          <div className="fl-story-chapter-label"><span>02</span><i /> THE MOMENT OF IMPACT</div>
+          <h3>Recognize Hate.<br /><em>Understand Its Impact.</em></h3>
+          <p>Harmful language is not always obvious from a keyword alone. FactLens offers a first pass on potentially hateful wording and explains the cues it detects, while keeping context and human judgement in view.</p>
+          <ol className="fl-story-steps">
+            {harmStages.map(([n, title, detail]) => <li key={n}><span>{n}</span><div><b>{title}</b><small>{detail}</small></div></li>)}
+          </ol>
+          <button type="button" className="fl-story-action fl-story-action-harm" onClick={onHateStory}>Review language <ArrowUpRight aria-hidden="true" /></button>
+          <small className="fl-story-caution"><ShieldCheck aria-hidden="true" /> A decision aid, not an infallible or final judgement.</small>
+        </div>
+
+        <div ref={hateSceneRef} className="fl-story-scene fl-story-scene-harm" aria-label="Illustration of the same reader carrying the post to a laptop for a contextual hate speech review">
+          <svg className="fl-scene-route fl-scene-route-harm" viewBox="0 0 1000 800" preserveAspectRatio="none" aria-hidden="true"><path className="fl-route-desktop" d="M180 500 C245 405 295 410 330 475 S375 535 340 490" /><path className="fl-route-mobile" d="M90 480 C125 525 145 570 150 610 S175 650 165 620" /></svg>
+          <div className="fl-scene-topline"><span>ILLUSTRATIVE SCENARIO</span><span>CONTEXT REVIEW / 02</span></div>
+          <div className="fl-comment"><span className="fl-comment-avatar">A</span><span><b>Illustrative comment / {String((storySampleIndex % HATE_STORY_EXAMPLES.length) + 1).padStart(2, "0")}</b><small>{currentHateSample.target} language · context review</small><em>“{hateSampleText}”</em></span><span className="fl-comment-flag">!</span></div>
+          <div className="fl-story-laptop fl-hate-laptop" aria-label="Contextual language review on a laptop">
+            <div className="fl-laptop-lid"><div className="fl-laptop-camera" /><div className="fl-laptop-screen">
+              <div className="fl-laptop-bar"><span className="fl-mini-brand"><Search /> FactLens</span><span>LANGUAGE REVIEW</span></div>
+              <label className="fl-laptop-input"><small>PASTE TEXT TO REVIEW</small><textarea rows={3} value={visibleHateText} placeholder="Text will appear here as it is pasted…" readOnly aria-label="Illustrative hate speech input on laptop" /></label>
+              <div className="fl-laptop-run fl-run-harm"><span>Review language</span><ArrowRight /></div>
+              <div className="fl-context-checks"><span><i /> {currentHateSample.target} target</span><span><i /> {currentHateSample.cue}</span><span><i /> Context matters</span></div>
+              <div className="fl-hate-result"><span className="fl-hate-mark"><MessageSquare /></span><span><small>ILLUSTRATIVE FIRST PASS</small><b>Potentially harmful cues</b><em>Context review suggested · not a final judgement</em></span></div>
+              <div className="fl-laptop-disclaimer">A decision aid, not a final judgement</div>
+            </div></div><div className="fl-laptop-hinge" /><div className="fl-laptop-base"><span className="fl-laptop-keys" /><span className="fl-laptop-trackpad" /></div>
+          </div>
+          <div ref={hateTransferRef} className="fl-text-transfer fl-hate-transfer" aria-hidden="true"><span>“{hateSampleText.slice(0, 42)}…”</span><i /></div>
+          <span className="fl-scene-coordinate">ILLUSTRATIVE REVIEW · CONTEXT MATTERS</span>
+        </div>
+      </article>
+
+      <footer className="fl-story-close" data-fl-reveal>
+        <div className="fl-story-brain fl-gather-icon" aria-hidden="true">
+          <svg viewBox="0 0 280 190" role="presentation">
+            <defs>
+              <linearGradient id="flBrainFill" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#d9e2c9" /><stop offset=".48" stopColor="#86aa8d" /><stop offset="1" stopColor="#355943" /></linearGradient>
+              <linearGradient id="flBrainFold" x1="0" y1="0" x2="1" y2="0"><stop stopColor="#eff0d9" stopOpacity=".88" /><stop offset="1" stopColor="#5dbb86" stopOpacity=".72" /></linearGradient>
+              <filter id="flBrainGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+            </defs>
+            <path className="fl-brain-stem" d="M126 128q4 16-4 29l-5 12q22 11 46 0l-5-12q-8-13-4-29" />
+            <path className="fl-brain-lobe fl-brain-left" d="M140 43c-11-19-29-26-45-16-19-4-36 10-35 29-19 7-25 26-15 42-10 19 2 38 22 40 8 17 28 21 44 11 11 8 23 5 29-5Z" />
+            <path className="fl-brain-lobe fl-brain-right" d="M140 43c11-19 29-26 45-16 19-4 36 10 35 29 19 7 25 26 15 42 10 19-2 38-22 40-8 17-28 21-44 11-11 8-23 5-29-5Z" />
+            <path className="fl-brain-midline" d="M140 39v105" />
+            <g className="fl-brain-folds">
+              <path d="M116 37c-17-8-33 2-29 17 2 8 13 11 21 5m-45 8c14-9 27-1 25 10-1 8-10 11-19 10m-2 20c8-10 22-8 27 1 5 10-1 20-11 22m39-48c-12-7-24-1-23 9 1 7 8 10 15 8m-12 23c11-10 26-4 24 7-1 7-8 10-15 9" />
+              <path d="M164 37c17-8 33 2 29 17-2 8-13 11-21 5m45 8c-14-9-27-1-25 10 1 8 10 11 19 10m2 20c-8-10-22-8-27 1-5 10 1 20 11 22m-39-48c12-7 24-1 23 9-1 7-8 10-15 8m12 23c-11-10-26-4-24 7 1 7 8 10 15 9" />
+            </g>
+            <g className="fl-brain-signals" filter="url(#flBrainGlow)">
+              <path d="M57 86q30-25 53-5t31-6q24-24 78 3" />
+              <path d="M71 119q23-22 47-4t43-3q22-16 43 3" />
+              <circle cx="57" cy="86" r="3" /><circle cx="110" cy="81" r="3" /><circle cx="141" cy="75" r="3" /><circle cx="219" cy="78" r="3" />
+              <circle cx="71" cy="119" r="3" /><circle cx="118" cy="115" r="3" /><circle cx="161" cy="112" r="3" /><circle cx="204" cy="115" r="3" />
+            </g>
+          </svg>
+          <i className="fl-brain-orbit orbit-one" /><i className="fl-brain-orbit orbit-two" />
+        </div>
+        <span className="fl-story-kicker fl-gather-kicker">A SMALL PAUSE CAN CHANGE WHAT HAPPENS NEXT</span>
+        <h3 aria-label="Think Critically. Share Responsibly.">{gatherChars("Think Critically.")}<br /><em>{gatherChars("Share Responsibly.", 3, 16)}</em></h3>
+        <p className="fl-gather-copy">FactLens · Helping you navigate information and harmful online content with greater awareness.</p>
+      </footer>
+    </section>
+    {createPortal(
+      <div ref={walkerRef} className="fl-story-walker" aria-hidden="true">
+        <svg className="fl-walker-figure" viewBox="0 0 140 240" role="presentation">
+          <defs>
+            <linearGradient id="flWalkerSkinShade" x1="0" y1="0" x2="1" y2=".8"><stop stopColor="#e2b393" /><stop offset=".48" stopColor="#bd8868" /><stop offset="1" stopColor="#81543f" /></linearGradient>
+            <linearGradient id="flWalkerCoatShade" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#6c8a6c" /><stop offset=".5" stopColor="#496b54" /><stop offset="1" stopColor="#263e32" /></linearGradient>
+            <linearGradient id="flWalkerClothShade" x1="0" y1="0" x2=".85" y2="1"><stop stopColor="#a2947e" /><stop offset=".5" stopColor="#786b58" /><stop offset="1" stopColor="#4b443b" /></linearGradient>
+            <linearGradient id="flWalkerBootShade" x1="0" y1="0" x2=".8" y2="1"><stop stopColor="#a17450" /><stop offset=".42" stopColor="#604432" /><stop offset="1" stopColor="#392c25" /></linearGradient>
+            <linearGradient id="flWalkerHairShade" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#58483a" /><stop offset=".4" stopColor="#332c27" /><stop offset="1" stopColor="#191916" /></linearGradient>
+            <radialGradient id="flWalkerGroundShade"><stop stopColor="#000" stopOpacity=".42" /><stop offset="1" stopColor="#000" stopOpacity="0" /></radialGradient>
+          </defs>
+          <ellipse className="fl-walker-shadow" cx="70" cy="230" rx="34" ry="6" />
+          <g className="fl-walker-backpack"><path d="M42 67Q32 69 32 87v40q0 7 8 7h13V76q0-8-11-9Z" /><path d="M37 91h13M37 99h13" /></g>
+          <g className="fl-walker-leg fl-walker-leg-back">
+            <path className="fl-walker-trouser" d="m73 128 17 3-4 42-6 29-12 2-4-6 7-30Z" />
+            <g className="fl-walker-shin"><path className="fl-walker-trouser" d="m69 168 13 3-1 34 10 17-7 6-18-15-3-8Z" /><path className="fl-walker-boot" d="m67 211 10 4 5 12 17 5q4 2 3 6H68q-7-2-6-8Z" /><path className="fl-walker-sole" d="M64 236q12 3 37 0v4H66q-4-1-2-4Z" /></g>
+          </g>
+          <g className="fl-walker-leg fl-walker-leg-front">
+            <path className="fl-walker-trouser" d="m52 128 20 2-1 40-4 34-14 3-6-6 2-31Z" />
+            <g className="fl-walker-shin"><path className="fl-walker-trouser" d="m51 169 15 2 2 36 7 17-7 7-19-14-2-9Z" /><path className="fl-walker-boot" d="m48 211 12 2 5 12 18 6q4 2 3 6H49q-8-2-6-8Z" /><path className="fl-walker-sole" d="M44 236q14 3 42 0v4H47q-5-1-3-4Z" /></g>
+          </g>
+          <path className="fl-walker-neck" d="M62 51h17v18H62z" />
+          <path className="fl-walker-coat" d="m52 63 17-6 18 6 14 18-8 46q-22 9-50 0l-9-46Z" />
+          <path className="fl-walker-shirt" d="m63 61 8 8 8-8 7 8-6 30H61l-6-30Z" />
+          <path className="fl-walker-coat-seam" d="m63 65-7 39 8 15m10-54 8 39-8 15M51 88h-9m48 0h8" />
+          <path className="fl-walker-coat-highlight" d="m48 78 8-8m37 8-7-8m-23 39 4 8m14-8-4 8" />
+          <g className="fl-walker-arm fl-walker-arm-back">
+            <path className="fl-walker-sleeve" d="m47 69-12 4-13 36 7 8 17-25 9-15Z" />
+            <g className="fl-walker-forearm"><path className="fl-walker-skin" d="m24 105-7 16 5 16 8 1 5-16-4-15Z" /><path className="fl-walker-hand" d="m22 132-3 8 5 8 6-1 4-9-5-7Z" /></g>
+          </g>
+          <g className="fl-walker-arm fl-walker-arm-front">
+            <path className="fl-walker-sleeve" d="m91 69 13 5 13 34-7 9-17-24-9-15Z" />
+            <g className="fl-walker-forearm"><path className="fl-walker-skin" d="m116 105 7 16-5 16-8 1-5-16 4-15Z" /><path className="fl-walker-hand" d="m118 132 3 8-5 8-6-1-4-9 5-7Z" /></g>
+          </g>
+          <path className="fl-walker-collar" d="m62 59 9 10 8-10 4 5-7 11H67l-9-11Z" />
+          <path className="fl-walker-ear" d="M49 38q-8-4-8 4t8 8m42-12q8-4 8 4t-8 8" />
+          <path className="fl-walker-head" d="M70 15c-14 0-23 11-22 25l2 13c2 10 10 17 20 17s18-7 20-17l2-13c1-14-8-25-22-25Z" />
+          <path className="fl-walker-hair" d="M48 37q-5-21 11-29 3-8 13-5 15-2 22 13 6 7 2 20l-5-5-3-11q-10 4-23-2-5 9-14 12Z" />
+          <path className="fl-walker-hairline" d="M51 26q10-4 14-13 11 6 24 3" />
+          <g className="fl-walker-face"><ellipse className="fl-walker-eye fl-walker-eye-left" cx="63" cy="43" rx="2.5" ry="3.3" /><ellipse className="fl-walker-eye fl-walker-eye-right" cx="78" cy="43" rx="2.5" ry="3.3" /><circle className="fl-walker-eye-glint" cx="63.7" cy="42" r=".8" /><circle className="fl-walker-eye-glint" cx="78.7" cy="42" r=".8" /><path className="fl-walker-nose" d="M70 43q-2 5 0 7" /><path className="fl-walker-cheek" d="M55 49q3 2 5 0m20 0q3 2 5 0" /><path className="fl-walker-mouth fl-mouth-neutral" d="M63 55q7 5 14 0" /><path className="fl-walker-mouth fl-mouth-happy" d="M62 53q8 13 17 0q-7 3-17 0Z" /><ellipse className="fl-walker-mouth fl-mouth-surprised" cx="70" cy="56" rx="4" ry="5" /><path className="fl-walker-mouth fl-mouth-sad" d="M62 59q8-10 16 0" /><path className="fl-walker-brow fl-brow-left" d="m59 37 7-2m7 2 7-2" /></g>
+          <path className="fl-walker-strap" d="m46 70 9 4-7 45-9-3Zm48 0-8 4 7 45 9-3Z" />
+          <path className="fl-walker-pocket" d="m81 99 11 2-2 15-11-2Z" />
+        </svg>
+      </div>,
+      document.body,
+    )}
+    </>
+  );
+}
+
 function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, setMode, onOpenCases, caseCount }) {
-  const [, setMouse] = useState(null);
   const [animatedPlaceholder, setAnimatedPlaceholder] = useState(INPUT_EXAMPLES[0]);
   const [inputFocused, setInputFocused] = useState(false);
-  const heroRef = useRef(null);
   const fileInputRef = useRef(null);
   const pct = Math.min(100, (text.length / MAX_CHARS) * 100);
   const nearLimit = text.length > MAX_CHARS * 0.85;
@@ -1011,6 +1483,10 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
     }
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
+        if (entry.target.classList.contains("fl-story-close")) {
+          entry.target.classList.toggle("is-visible", entry.isIntersecting);
+          return;
+        }
         if (!entry.isIntersecting) return;
         entry.target.classList.add("is-visible");
         observer.unobserve(entry.target);
@@ -1249,77 +1725,37 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
     }
   }, [onOpenLive, setText]);
 
-  const handleMove = useCallback((e) => {
-    const rect = heroRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setMouse({ x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height });
-  }, []);
-
   return (
     <div
-      ref={heroRef}
-      onMouseMove={handleMove}
-      onMouseLeave={() => setMouse(null)}
        className="fl-page-enter min-h-screen flex flex-col relative overflow-x-clip"
       style={{ backgroundColor: C.paper }}
     >
-      {/* Interactive cursor-colored pixel grid (Image 3 style) */}
-      <CursorPixelGrid />
-
-      {/* Ambient sage & army green gradient orbs */}
-      <div
-        className="pointer-events-none fixed -top-40 left-1/4 w-[520px] h-[520px] rounded-full blur-[140px] opacity-25 z-0"
-        style={{ background: "radial-gradient(circle, rgba(88,129,87,0.5), transparent 70%)" }}
-        aria-hidden="true"
-      />
-      <div
-        className="pointer-events-none fixed top-1/3 -right-32 w-[440px] h-[440px] rounded-full blur-[140px] opacity-20 z-0"
-        style={{ background: "radial-gradient(circle, rgba(132,169,140,0.42), transparent 70%)" }}
-        aria-hidden="true"
-      />
-
-      {/* Render-style sticky mega-menu navbar (no theme toggle) */}
+      {/* Editorial navigation, leaving the evidence scene uninterrupted. */}
       <MegaMenuNav onAction={handleNavAction} onOpenCases={onOpenCases} caseCount={caseCount} />
 
       <main className="fl-home-main w-full px-5 sm:px-8 xl:px-12 2xl:px-16 pt-14 pb-24 relative z-10">
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(440px,480px)] gap-10 items-center" data-fl-reveal>
-          <div className="fl-fade-up" style={{ animationDelay: "0.05s" }}>
-            <div className="fl-hero-eyebrow inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-5 fl-glow-ring" style={{ backgroundColor: C.brandSoft, color: C.brandInk, border: `1px solid ${tint(C.brand, 35)}`, fontFamily: MONO }}>
-              <Sparkles className="w-3.5 h-3.5 fl-bob" />
-              TRUST, WITH THE RECEIPTS
-            </div>
-            <p className="text-sm font-bold tracking-[0.18em] uppercase mb-3" style={{ color: C.brandInk, fontFamily: MONO }}>FACTLENS INTELLIGENCE</p>
-            <h1 className="fl-hero-title text-4xl sm:text-[3.5rem] font-extrabold leading-[1.02] tracking-tight" style={{ color: C.ink, fontFamily: DISPLAY }}>
-              Know what is true.<br /><span>See the evidence.</span>
-            </h1>
-            <p className="mt-4 text-base max-w-xl leading-relaxed" style={{ color: C.inkSoft, fontFamily: BODY }}>
-              Check factual claims against evidence and spot harmful language with clear context. Explore each verdict in English or Urdu.
-            </p>
-            <div className="fl-hero-points mt-5 flex flex-wrap gap-2" aria-label="FactLens capabilities">
-              <span>English and Urdu</span><span>Evidence linked</span><span>Context aware</span>
-            </div>
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => document.getElementById("analyzer-box")?.scrollIntoView({ behavior: "smooth", block: "center" })}
-                className="fl-btn-primary fl-shine-btn px-5 py-2.5 text-sm font-bold"
-                style={{ fontFamily: DISPLAY }}
-              >
-                Try the analyzer
-                <ArrowUpRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={onOpenLive}
-                className="fl-btn px-4 py-2.5 text-sm font-semibold"
-              >
-                <Video className="w-4 h-4" style={{ color: C.brand }} />
-                Live video check
-              </button>
-            </div>
-          </div>
-          <div className="w-full mt-2 md:mt-0 fl-fade-up fl-hero-tilt" style={{ animationDelay: "0.15s" }}><HeroRun /></div>
-        </div>
+        <Suspense fallback={<section className="fl-evidence-journey fl-journey-loading" aria-label="Opening the evidence journey"><div className="fl-journey-loading-stage"><i aria-hidden="true" /><span>Opening the evidence journey</span></div></section>}>
+          <EvidenceJourney
+            onAnalyze={() => document.getElementById("analyzer-box")?.scrollIntoView({ behavior: "smooth", block: "center" })}
+            onOpenLive={onOpenLive}
+          />
+        </Suspense>
+        <section className="fl-opening-investigation fl-lens-screen" aria-label="FactLens lens review scene">
+          <CinematicStage><HeroRun /></CinematicStage>
+        </section>
+
+        <FactLensStorySection
+          onFactStory={() => {
+            setText("Refugees from that country arrived last year. They're all criminals who should be sent back.");
+            document.getElementById("analyzer-box")?.scrollIntoView({ behavior: "smooth", block: "center" });
+            window.setTimeout(() => textareaRef.current?.focus(), 450);
+          }}
+          onHateStory={() => {
+            setText("Refugees from that country arrived last year. They're all criminals who should be sent back.");
+            document.getElementById("analyzer-box")?.scrollIntoView({ behavior: "smooth", block: "center" });
+            window.setTimeout(() => textareaRef.current?.focus(), 450);
+          }}
+        />
 
         <section className="fl-proof-rail mt-10 mb-2" aria-label="How FactLens builds a verdict" data-fl-reveal>
           <div className="fl-proof-heading">
@@ -1362,6 +1798,11 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
           data-fl-reveal
           style={{ backgroundColor: C.paperRaised, border: `1px solid ${C.lineStrong}`, animationDelay: "0.2s" }}
         >
+          <div className="fl-investigation-prompt">
+            <span className="fl-investigation-index">01 <i /> YOUR QUESTION</span>
+            <div><h2>Start with what you are unsure about.</h2><p>Paste or say a claim, or a phrase you want reviewed. FactLens checks evidence and language context in English or Urdu.</p></div>
+            <span className="fl-investigation-emblem" aria-hidden="true"><Search /><i /></span>
+          </div>
           {/* Dark Audio Input Header */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-5 py-3 border-b" style={{ backgroundColor: C.paperSoft, borderColor: C.line }}>
             <div className="flex items-center gap-2 min-w-0">
@@ -1447,7 +1888,7 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
               <div className="flex items-center gap-0.5 p-0.5 rounded-full shrink-0" style={{ backgroundColor: C.paperDeep, border: `1px solid ${C.line}` }} role="group" aria-label="Retrieval mode">
                 {[
                   { id: "baseline", label: "Baseline", hint: "Local corpora and Wikipedia only, as before" },
-                  { id: "enhanced", label: "Enhanced", hint: "Also query GDELT and Google Fact Check Tools when local evidence is inconclusive" },
+                  { id: "enhanced", label: "Enhanced", hint: "Also query GDELT coverage and Google Fact Check Tools for factual claims" },
                 ].map((option) => (
                   <button
                     key={option.id}
@@ -1492,8 +1933,8 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
 
         <p className="mt-2 text-[11px]" style={{ color: C.inkFaint, fontFamily: BODY }}>
           {mode === "enhanced"
-            ? "Enhanced mode: local corpora and Wikipedia first, then GDELT coverage and Google Fact Check Tools. A clear published fact-check rating can change the verdict; other online items are shown as linked context."
-            : "Baseline mode: local corpora and optional Wikipedia only. No online services are contacted."}
+            ? "Enhanced mode adds GDELT coverage and Google Fact Check lookups to local evidence. A clear published rating can change a verdict. Two independent, strongly aligned GDELT headlines can add a provisional result; open the linked articles to review the full reporting."
+            : "Baseline mode uses local corpora and optional Wikipedia only. No online services are contacted."}
         </p>
 
         <section id="samples-section" className="mt-16" data-fl-reveal>
@@ -1553,7 +1994,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Which languages are supported?",
-    a: "You can paste or dictate English or Urdu. Urdu is translated for the verification models while the interface keeps bilingual labels and Nastaliq-friendly typography. Live video can auto-detect English or Urdu, or you can pin one language before you start.",
+    a: "You can paste or dictate English or Urdu. Urdu is translated for the verification models while the interface keeps bilingual labels and typography suited to Nastaliq. Live video can detect English or Urdu automatically, or you can pin one language before you start.",
   },
   {
     q: "Where does the evidence come from?",
@@ -1564,7 +2005,7 @@ const FAQ_ITEMS = [
     a: "No. The claim extractor separates facts, opinions, questions and fragments. Opinions are labelled and skipped by the verifier so only checkable statements receive Supported / Refuted / Not Enough Evidence verdicts.",
   },
   {
-    q: "Is hate-speech detection part of the same pipeline?",
+    q: "Is hate speech detection part of the same pipeline?",
     a: "Hate speech runs as a parallel lens on the same text. It classifies Hate / Offensive / Normal, surfaces the likely target group, and highlights cue words, shown beside the fact check case file rather than mixed into claim verdicts.",
   },
   {
@@ -1591,7 +2032,7 @@ function FaqSection() {
             Frequently asked
           </h2>
           <p className="mt-2 text-sm max-w-xl" style={{ color: C.inkSoft, fontFamily: BODY }}>
-            Quick answers about verification, live video, languages and how Team FactLens designed the dual-lens pipeline.
+            Quick answers about verification, live video, languages and how Team FactLens designed the dual lens pipeline.
           </p>
         </div>
       </div>
@@ -1641,7 +2082,7 @@ const FACT_PIPELINE = [
   ["Claim extraction", "Splits the text into sentences and separates facts, opinions, questions and fragments. The words decide, not the punctuation."],
   ["Claim decomposition", "Breaks compound sentences into single claims that can be checked on their own."],
   ["Evidence retrieval", "Hybrid search with BM25Plus and BGE embeddings over FEVER, SciFact, AVeriTeC and an Urdu news corpus."],
-  ["Verification", "A DeBERTa-v3 NLI model decides Supported, Refuted or Not Enough Evidence for each claim."],
+  ["Verification", "A DeBERTa v3 NLI model decides Supported, Refuted or Not Enough Evidence for each claim."],
   ["Verdict and output", "Combines the claim results into one verdict with confidence and evidence, in English and Urdu."],
 ];
 
@@ -1844,7 +2285,7 @@ function PipelineSection({ activeTab = "fact", onTabChange }) {
 // MASCOT, INTERACTIVE MINI-APP PREVIEW & WATERMARK FOOTER (Images 1, 2, 3, 6, 7)
 // ---------------------------------------------------------------------------
 
-function LensMascot({ mood = "neutral", colorA = "#84A98C", colorB = "#52796F", size = 76, badge = null, bowtie = true, delay = "0s", trackGlobalPointer = false, circular = false }) {
+function LensMascot({ mood = "neutral", colorA = "#84A98C", colorB = "#52796F", size = 76, badge = null, bowtie = true, delay = "0s", trackGlobalPointer = false, circular = false, className = "" }) {
   const rawUid = useId();
   const uid = `flm-${rawUid.replace(/[^a-zA-Z0-9]/g, "")}`;
   const mascotRef = useRef(null);
@@ -1870,7 +2311,7 @@ function LensMascot({ mood = "neutral", colorA = "#84A98C", colorB = "#52796F", 
     return () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("blur", onLeave); };
   }, [trackGlobalPointer]);
   return (
-    <div ref={mascotRef} onPointerMove={trackPointer} onPointerLeave={() => { setGaze({ x: 0, y: 0 }); setPointerFace(null); faceCycle.current = ""; }} className="relative inline-flex flex-col items-center fl-bob select-none" style={{ animationDelay: delay }}>
+    <div ref={mascotRef} onPointerMove={trackPointer} onPointerLeave={() => { setGaze({ x: 0, y: 0 }); setPointerFace(null); faceCycle.current = ""; }} className={`relative inline-flex flex-col items-center fl-bob select-none ${className}`} style={{ animationDelay: delay }}>
       {badge && (
         <span
           className="absolute -top-3 -right-2 text-xs font-extrabold px-1.5 py-0.5 rounded-full"
@@ -1882,8 +2323,8 @@ function LensMascot({ mood = "neutral", colorA = "#84A98C", colorB = "#52796F", 
       <svg width={size} height={size} viewBox="0 0 100 100" fill="none" aria-hidden="true">
         <defs>
           <radialGradient id={`${uid}-g`} cx="35%" cy="30%" r="70%">
-            <stop offset="0%" stopColor={colorA} />
-            <stop offset="100%" stopColor={colorB} />
+            <stop offset="0%" stopColor={`var(--fl-mascot-color-a, ${colorA})`} />
+            <stop offset="100%" stopColor={`var(--fl-mascot-color-b, ${colorB})`} />
           </radialGradient>
           <filter id={`${uid}-n`}>
             <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" result="noise" />
@@ -2017,7 +2458,7 @@ const SHOWCASE_CASES = [
     prompt: "The COVID 19 vaccine received official authorization. It was evaluated in randomized clinical trials.",
     reply: "Supported (89%). LingMessCoref resolved 'It' to 'The COVID 19 vaccine' before retrieving SciFact trials.",
     hate: "Normal. Neutral medical & regulatory statement.",
-    evidence: "SciFact · 1 coref link resolved · DeBERTa-v3 NLI",
+    evidence: "SciFact · 1 coref link resolved · DeBERTa v3 NLI",
   },
   {
     id: "urdu",
@@ -2261,7 +2702,7 @@ function DeveloperFooter() {
           }}
         >
           <div className="flex items-center gap-5">
-            <LensMascot mood="neutral" size={72} />
+            <LensMascot mood="neutral" size={72} className="fl-built-story-mascot" />
             <div>
               <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight" style={{ color: C.ink, fontFamily: DISPLAY }}>
                 Built for truth & safety.
@@ -2333,7 +2774,7 @@ const STAGES = [
   "Identifying factual claims (spaCy)",
   "Extracting claims & statements",
   "Retrieving evidence passages",
-  "Dense semantic retrieval (BAAI/bge-base)",
+  "Dense semantic retrieval (BAAI bge base)",
   "Generating verification report",
 ];
 const COREF_STAGE_INDEX = 0;
@@ -2343,7 +2784,7 @@ const RETRY_SUBSTEPS = [
   { label: "Initial evidence search (local corpus)", icon: Database },
   { label: "Evidence insufficient", icon: AlertTriangle },
   { label: "One bounded retry triggered", icon: RefreshCw },
-  { label: "Re-retrieved evidence", icon: CheckCircle2 },
+  { label: "Retrieved evidence again", icon: CheckCircle2 },
 ];
 const WIKI_SUBSTEPS = [
   { label: "Initial evidence search (local corpus)", icon: Database },
@@ -2372,6 +2813,11 @@ function LoadingScreen({ stageIndex, usedRetry, usedWikipediaFallback, corefCoun
       <div className="fl-backdrop" aria-hidden="true" />
       <div className="relative">
         <TopBar />
+        <div className="fl-investigation-chapters" aria-label="Review progress">
+          <span className="is-complete"><b>01</b> YOUR QUESTION</span><i className="is-complete" />
+          <span className="is-current"><b>02</b> FOLLOW THE EVIDENCE</span><i />
+          <span><b>03</b> CLEAR ANSWER</span>
+        </div>
         <main className="mx-auto w-full px-5 sm:px-8 xl:px-12 pt-10 pb-20">
           <section className="fl-case-build fl-fade-up">
             <div className="fl-case-build-head">
@@ -2489,7 +2935,7 @@ const SOURCE_META = {
   urdu_corpus: { label: "Urdu corpus, searched in Urdu", hint: "your Urdu sentence", icon: Database },
   english_corpus: { label: "English evidence corpus", hint: "local passages", icon: Database },
   translated_corpus: { label: "Urdu corpus, searched with the English text", hint: "offline translations", icon: Languages },
-  retry: { label: "Retry: every corpus again, deeper", hint: "next-best passages", icon: RefreshCw },
+  retry: { label: "Retry: every corpus again, deeper", hint: "stronger next passages", icon: RefreshCw },
   wikipedia: { label: "Wikipedia", hint: "last resort", icon: Globe2 },
   other_readings: { label: "Other readings of the Urdu text", hint: "alternative translations", icon: RefreshCw },
   online: { label: "Online retrieval (GDELT + Google Fact Check Tools)", hint: "enhanced only", icon: Globe2 },
@@ -2649,6 +3095,11 @@ function LiveTraceScreen({ trace, receivedAny, inputText }) {
       <div className="fl-backdrop" aria-hidden="true" />
       <div className="relative">
       <TopBar />
+      <div className="fl-investigation-chapters" aria-label="Review progress">
+        <span className="is-complete"><b>01</b> YOUR QUESTION</span><i className="is-complete" />
+        <span className="is-current"><b>02</b> FOLLOW THE EVIDENCE</span><i />
+        <span><b>03</b> CLEAR ANSWER</span>
+      </div>
       <main className="mx-auto w-full max-w-3xl px-5 sm:px-8 py-10 flex flex-col gap-6">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -2657,7 +3108,7 @@ function LiveTraceScreen({ trace, receivedAny, inputText }) {
               <LogoMark size={44} />
             </div>
             <div>
-              <p className="text-lg leading-tight" style={{ color: C.ink, fontFamily: DISPLAY, fontWeight: 700, letterSpacing: "-0.02em" }}>Checking your text…</p>
+              <p className="text-lg leading-tight" style={{ color: C.ink, fontFamily: DISPLAY, fontWeight: 700, letterSpacing: "-0.02em" }}>Following your question</p>
               <p className="text-xs" style={{ color: C.inkFaint, fontFamily: MONO, animation: trace.finished ? "none" : "flBlink 1.6s ease-in-out infinite" }}>
                 {receivedAny ? (factClaims.length > 0 ? `${doneCount} of ${factClaims.length} claims checked` : "reading your text") : "waiting for the server"}
               </p>
@@ -2712,6 +3163,14 @@ function LiveTraceScreen({ trace, receivedAny, inputText }) {
 // SCREEN 3 - RESULTS
 // ---------------------------------------------------------------------------
 
+function formatOnlineError(error) {
+  const message = String(error ?? "");
+  if (/GDELT.*(?:rate.limit|HTTP\s*429)/i.test(message)) {
+    return "GDELT remained rate limited after FactLens automatically retried once (HTTP 429). No coverage links were returned. GDELT does not determine verdicts, and your local result remains available.";
+  }
+  return message;
+}
+
 function OnlineContext({ claim }) {
   const items = claim.onlineEvidence || [];
   const errors = claim.onlineErrors || [];
@@ -2734,8 +3193,8 @@ function OnlineContext({ claim }) {
       </div>
       <p className="text-xs italic mb-2" style={{ color: C.inkFaint, fontFamily: BODY }}>
         {isUrdu
-          ? "لنک شدہ عنوانات صرف سیاق و سباق ہیں؛ واضح شائع شدہ ریٹنگ اینہانسڈ موڈ میں فیصلہ بدل سکتی ہے۔"
-          : "Linked headlines are context. A clear published fact-check rating can decide the claim in enhanced mode; caveated ratings cannot."}
+          ? "GDELT کی سرخیاں مکمل مضمون نہیں ہوتیں۔ دو آزاد ناشروں کی مضبوط مطابقت ایک عارضی نتیجہ دے سکتی ہے؛ مکمل مضمون کھول کر دیکھیں۔ واضح شائع شدہ فیکٹ چیک ریٹنگ بھی فیصلہ بدل سکتی ہے۔"
+          : "GDELT returns headlines, not full articles. Two independent, strongly aligned headlines can create a provisional result; open the links to review the full reporting. A clear published fact check rating can also change the verdict."}
       </p>
       {items.length === 0 ? (
         <p className="text-xs" style={{ color: C.inkSoft, fontFamily: BODY }}>
@@ -2779,7 +3238,7 @@ function OnlineContext({ claim }) {
       {errors.length > 0 && (
         <ul className="mt-2 flex flex-col gap-1">
           {errors.map((error, i) => (
-            <li key={i} className="text-[11px]" style={{ color: C.warn, fontFamily: BODY }}>{error}</li>
+            <li key={i} className="text-[11px]" style={{ color: C.warn, fontFamily: BODY }}>{formatOnlineError(error)}</li>
           ))}
         </ul>
       )}
@@ -2920,7 +3379,7 @@ function ClaimTimeline({ claim }) {
       label: "Context reviewed",
       icon: Globe2,
       detail: claim.reason || (claim.onlineChecked
-        ? "Online coverage and published fact-check ratings were also checked for this claim."
+        ? "Online coverage and published fact check ratings were also checked for this claim."
         : "The claim and retrieved information were reviewed together before deciding."),
     },
     {
@@ -3218,22 +3677,22 @@ function TechDetails({ data, isHate = false }) {
   const isUrdu = data.language === "ur";
   const rows = isHate
     ? [
-        ["Model Architecture", "Fine-tuned contextual transformer (HateXplain baseline: Hate / Offensive / Normal)"],
+        ["Model Architecture", "Fine tuned contextual transformer (HateXplain baseline: Hate / Offensive / Normal)"],
         ["Target Identification", data.target || "Demographic / identity category mapping"],
-        ["Contextual Cues", "Model-relevant token attribution highlights accompanying the classification decision"],
+        ["Contextual Cues", "Model relevant token attribution highlights accompanying the classification decision"],
         ["Evaluation Suite", "HateCheck diagnostic test suite to ensure benign identity mentions are not falsely flagged"],
-        ["Timeline Status", "Scheduled for Phase 1 Iteration 3 / FYP-2 development as committed in approved proposal"],
+        ["Timeline Status", "Scheduled for Phase 1 Iteration 3 / FYP 2 development as committed in approved proposal"],
       ]
     : [
         ...(isUrdu ? [
           ["Input Language", "Urdu (اردو), detected automatically"],
-          ["Cross-Lingual Processing", "Neural translation to English for retrieval & bilingual response mapping"],
+          ["Cross Lingual Processing", "Neural translation to English for retrieval and bilingual response mapping"],
         ] : []),
         ["Coreference links", data.corefResolutions.length ? data.corefResolutions.map((c) => `"${c.from}" → "${c.to}"`).join("; ") : "No pronouns required resolution in this text"],
         ["Fact vs opinion", `${data.subClaims.filter((c) => c.status === "Fact").length} factual assertions, ${data.subClaims.filter((c) => c.status === "Opinion").length} opinions${data.subClaims.some((c) => c.status === "Non-Checkable") ? `, ${data.subClaims.filter((c) => c.status === "Non-Checkable").length} not checkable` : ""}`],
         ["Claim extraction", `${data.subClaims.length} sentence-level claims extracted using spaCy boundary detection`],
         ["Coreference model", "LingMessCoref (Longformer model coreference resolution)"],
-        ["Evidence retrieval", "Hybrid search: BM25Plus lexical match + BAAI/bge-base-en-v1.5 dense retrieval"],
+        ["Evidence retrieval", "Hybrid search: BM25Plus lexical match + BAAI bge base en 1.5 dense retrieval"],
         ["Verification engine", "DeBERTa v3 NLI cross encoder"],
         ["Evidence sources", isUrdu ? "Unified benchmark and regional Urdu corpus (Urdu News Augmented, UrduFactCheck, ULNC, Ax to Grind Urdu, FEVER, SciFact, AVeriTeC)" : "Unified benchmark corpus (SciFact, FEVER 2018, FEVER 2.0, FEVEROUS, AVeriTeC)"],
       ];
@@ -3243,7 +3702,7 @@ function TechDetails({ data, isHate = false }) {
         { number: "02", title: "Evaluation and status", icon: Activity, keys: ["Evaluation Suite", "Timeline Status"] },
       ]
     : [
-        { number: "01", title: "Understand the claim", icon: FileText, keys: ["Input Language", "Cross-Lingual Processing", "Coreference links", "Fact vs opinion", "Claim extraction", "Coreference model"] },
+        { number: "01", title: "Understand the claim", icon: FileText, keys: ["Input Language", "Cross Lingual Processing", "Coreference links", "Fact vs opinion", "Claim extraction", "Coreference model"] },
         { number: "02", title: "Retrieve and verify", icon: Network, keys: ["Evidence retrieval", "Verification engine"] },
         { number: "03", title: "Evidence library", icon: Database, keys: ["Evidence sources"] },
       ];
@@ -3429,7 +3888,7 @@ function EvidenceNetwork({ claims }) {
       <div className="fl-network-legend"><span><i className="is-supported" /> Supported</span><span><i className="is-refuted" /> Refuted</span><span><i className="is-context" /> Online context</span><span><i className="is-gap" /> No decision passage</span></div>
       <p className="fl-network-selection" aria-live="polite">{describeSelection()}</p>
       {selectedSource && <SourceInspector source={selectedSource} />}
-      <p className="fl-network-caveat">A connection shows which retrieved record was associated with a claim. It does not establish that the source is reliable; only a clear published fact-check rating can set a verdict.</p>
+      <p className="fl-network-caveat">A connection shows which retrieved record was associated with a claim. It does not prove source reliability. A clear published fact check rating can change a verdict, while GDELT needs two independent, strongly aligned headlines for a provisional signal.</p>
     </section>
   );
 }
@@ -3505,6 +3964,24 @@ function ReportFeedback({ value, onSubmit }) {
 }
 
 function FactCheckReport({ data, originalText, onCopied, isLiveBackend, onReviewFeedback }) {
+  const scoreRef = useRef(null);
+  const [scoreVisible, setScoreVisible] = useState(false);
+
+  useEffect(() => {
+    const scoreNode = scoreRef.current;
+    if (!scoreNode) return undefined;
+    if (!("IntersectionObserver" in window)) {
+      const fallbackFrame = window.requestAnimationFrame(() => setScoreVisible(true));
+      return () => window.cancelAnimationFrame(fallbackFrame);
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      setScoreVisible(entry.isIntersecting);
+    }, { threshold: 0.12 });
+    observer.observe(scoreNode);
+    return () => observer.disconnect();
+  }, [data.overallConfidence, data.subClaims.length]);
+
   if (!data.subClaims.length) {
     return (
       <div className="fl-fade-up p-10 text-center rounded-2xl" style={{ border: `2px dashed ${C.lineStrong}`, backgroundColor: C.paperRaised }}>
@@ -3551,7 +4028,7 @@ function FactCheckReport({ data, originalText, onCopied, isLiveBackend, onReview
     const inconclusiveCount = data.subClaims.filter((claim) => claim.status === "Fact" && !["Supported", "Refuted"].includes(claim.verdict)).length;
     const reportHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FactLens Case File</title><style>
       @page{size:auto;margin:15mm}*{box-sizing:border-box}body{margin:0;background:#eef3ef;color:#17251d;font:15px/1.65 Arial,"Noto Nastaliq Urdu",sans-serif;text-align:justify;text-justify:inter-word}.sheet{max-width:940px;margin:28px auto;padding:40px;background:#fff;border:2px solid #b9cfc0;border-radius:22px;box-shadow:0 14px 40px #173b2818}.brand{display:flex;justify-content:space-between;align-items:center;padding-bottom:18px;border-bottom:2px solid #dce5de;color:#245b40;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.brand span:last-child{color:#718077;font-weight:600;letter-spacing:.04em}.eyebrow{margin:26px 0 6px;color:#357451;font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}h1{margin:0;font-size:38px;line-height:1.08;letter-spacing:-.04em;text-align:left}.summary{display:flex;align-items:center;gap:14px;margin:20px 0 12px;padding:17px 20px;border:2px solid #c9d9ce;border-left:7px solid ${escapeHtml(gaugeColor)};border-radius:14px;background:linear-gradient(105deg,#edf7f0,#f5f7ed 58%,#edf3f8)}.summary strong{color:${escapeHtml(gaugeColor)};font-size:21px;text-align:left}.summary span{color:#53655a}.meta-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 22px}.meta{padding:10px 12px;border:1px solid #ccd9e3;border-radius:10px;background:#f1f6fa;color:#344f66;font-size:12px}.meta:nth-child(2){border-color:#e5d7ae;background:#fcf7e9;color:#6d5723}.meta:nth-child(3){border-color:#c7ddd0;background:#eff7f1;color:#2f6548}.meta:nth-child(4){border-color:#e6c9c4;background:#fbf1ef;color:#854b42}.meta b{display:block;margin-bottom:3px;font-size:10px;letter-spacing:.08em;text-transform:uppercase}.stats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:26px}.stats span{padding:6px 10px;border:1px solid #d1ded5;border-radius:8px;background:#f6f9f6;color:#405348;font-size:12px}.stats .good{border-color:#b6d9c2;background:#edf8f0;color:#176343}.stats .bad{border-color:#e4c1c4;background:#fff1f1;color:#a23542}.stats .unclear{border-color:#e8d7a8;background:#fff9e8;color:#80631a}.original{padding:20px;margin:20px 0 28px;border:1px solid #cbd8e0;border-left:5px solid #5781a0;border-radius:14px;background:#f1f6fa}.label{display:block;color:#647d8d;font-size:10px;font-weight:800;letter-spacing:.12em;text-align:left}.original p{margin:8px 0 0;font-size:17px;white-space:pre-wrap;overflow-wrap:anywhere}.claim{break-inside:avoid;margin:16px 0;padding:20px;border:1.5px solid #cbd8d0;border-top:4px solid var(--tone);border-radius:15px;background:linear-gradient(140deg,#fff 65%,#f5f8f5)}.claim-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e9e4;padding-bottom:10px}.number{color:#718077;font-size:12px;font-weight:800;letter-spacing:.08em;text-align:left}.status{padding:5px 10px;border:1px solid var(--tone);border-radius:999px;background:#fff;color:var(--tone);font-size:12px;font-weight:800;text-align:center}.claim h2{margin:15px 0;font-size:20px;line-height:1.5;overflow-wrap:anywhere}.detail{margin:10px 0;padding:10px 12px;border:1px solid #d5e2e8;border-radius:9px;background:#f5f9fb;color:#354d5b;white-space:pre-wrap;overflow-wrap:anywhere}.detail b{display:block;margin-bottom:3px;color:#527083;font-size:10px;letter-spacing:.08em;text-align:left;text-transform:uppercase}.rationale{border-color:#e6ddb9;background:#fbf8ed;color:#63562d}.rationale b{color:#826c2d}.translation{margin:10px 0;padding:10px 12px;border:1px solid #c8dce1;border-radius:9px;background:#f0f7f8;color:#365a60}.evidence{padding:15px;border:1px solid #c8ddcf;border-radius:11px;background:#f0f7f1}.evidence p{margin:6px 0 13px;white-space:pre-wrap;overflow-wrap:anywhere}.source{display:flex;flex-wrap:wrap;gap:6px 10px;padding-top:10px;border-top:1px solid #cbdccf;color:#43594a;font-size:12px}.source b{color:#26392e}.metrics{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.metrics span{padding:8px 11px;border:1px solid #c8d5e5;border-radius:9px;background:#f0f5fb;color:#345575;font-size:12px}.metrics b{display:block;margin-bottom:2px;color:#54769a;font-size:9px;letter-spacing:.08em;text-transform:uppercase}.online{margin-top:12px;padding:13px;border:1px solid #ead9ad;border-radius:11px;background:#fff9e9}.online .label{color:#806a2e}.online ul{display:grid;gap:7px;margin:9px 0 0;padding:0;list-style:none}.online li{padding:9px;border:1px solid #eee1c3;border-radius:8px;background:#fffdf7;color:#574b2e;overflow-wrap:anywhere}.online li b{display:inline-block;margin-right:8px;color:#815e19}.online li span,.online li small{display:block}.online li small{margin-top:3px;color:#796d4e}.caveat{margin-top:24px;padding:14px 16px;border:1.5px solid #b9cde0;border-left:5px solid #5c7fa0;border-radius:11px;background:#f0f5fa;color:#43596d;font-size:12px}.footer{margin-top:24px;padding-top:14px;border-top:2px solid #cbd8d0;color:#65766c;font-size:11px;text-align:center}.section-title{display:flex;justify-content:space-between;align-items:end;margin:25px 0 8px;padding-bottom:8px;border-bottom:1px solid #cbd8d0}.section-title span{color:#647d8d;font-size:11px;font-weight:800;letter-spacing:.1em}.section-title b{color:#617065;font-size:12px}@media(max-width:650px){.sheet{margin:0;padding:22px;border-radius:0}.meta-grid{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:31px}}@media print{*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}body{background:#fff}.sheet{max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none}.claim{page-break-inside:avoid}.meta-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-      </style></head><body><main class="sheet"><header class="brand"><span>◉ FactLens</span><span>Bilingual verification case file</span></header><p class="eyebrow">Verified case file</p><h1>${data.allOpinion ? "A claim needs context" : "Evidence and verdict"}</h1><section class="summary"><strong>${verdict}${data.overallVerdictUr ? ` · ${escapeHtml(data.overallVerdictUr)}` : ""}</strong><span>${data.overallConfidence == null ? "Confidence not reported" : `${escapeHtml(data.overallConfidence)}% model confidence`} · ${data.subClaims.length} claims reviewed</span></section><section class="meta-grid"><div class="meta"><b>Generated at</b>${escapeHtml(generatedAt)} PKT</div><div class="meta"><b>Analysis mode</b>${escapeHtml(data.mode || "Preview")}</div><div class="meta"><b>Input language</b>${isUrdu ? "Urdu" : "English"}</div><div class="meta"><b>Analysis time</b>${data.analysisTimeMs == null ? "Not reported" : `${escapeHtml(data.analysisTimeMs)} ms`}</div></section><div class="stats"><span class="good">${supportedCount} supported</span><span class="bad">${refutedCount} refuted</span><span class="unclear">${inconclusiveCount} inconclusive</span><span>${countStatus("Opinion")} opinion</span><span>${countStatus("Non-Checkable")} not checkable</span></div><section class="original"><span class="label">ORIGINAL TEXT</span><p dir="auto">${escapeHtml(originalText)}</p>${data.originalTextEn ? `<p dir="auto"><b>English reading</b> ${escapeHtml(data.originalTextEn)}</p>` : ""}</section><div class="section-title"><span>CLAIM BY CLAIM REVIEW</span><b>${data.subClaims.length} entries</b></div>${claimsHtml}<p class="caveat"><b>How to read confidence:</b> Model confidence describes the model’s assessment. It is not the probability that a claim is true. Evidence matching scores measure retrieval relevance, not source reliability. In enhanced mode a clear published fact-check rating can set the verdict; other online items are context.</p><footer class="footer">FactLens · Generated ${escapeHtml(generatedAt)} PKT · ${escapeHtml(data.decompositionMethod || "Standard claim extraction")}${data.usedRetry ? " · bounded retry performed" : ""}${data.usedWikipediaFallback ? " · Wikipedia context used" : ""}</footer></main><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),250));</script></body></html>`;
+      </style></head><body><main class="sheet"><header class="brand"><span>◉ FactLens</span><span>Bilingual verification case file</span></header><p class="eyebrow">Verified case file</p><h1>${data.allOpinion ? "A claim needs context" : "Evidence and verdict"}</h1><section class="summary"><strong>${verdict}${data.overallVerdictUr ? ` · ${escapeHtml(data.overallVerdictUr)}` : ""}</strong><span>${data.overallConfidence == null ? "Confidence not reported" : `${escapeHtml(data.overallConfidence)}% model confidence`} · ${data.subClaims.length} claims reviewed</span></section><section class="meta-grid"><div class="meta"><b>Generated at</b>${escapeHtml(generatedAt)} PKT</div><div class="meta"><b>Analysis mode</b>${escapeHtml(data.mode || "Preview")}</div><div class="meta"><b>Input language</b>${isUrdu ? "Urdu" : "English"}</div><div class="meta"><b>Analysis time</b>${data.analysisTimeMs == null ? "Not reported" : `${escapeHtml(data.analysisTimeMs)} ms`}</div></section><div class="stats"><span class="good">${supportedCount} supported</span><span class="bad">${refutedCount} refuted</span><span class="unclear">${inconclusiveCount} inconclusive</span><span>${countStatus("Opinion")} opinion</span><span>${countStatus("Non-Checkable")} not checkable</span></div><section class="original"><span class="label">ORIGINAL TEXT</span><p dir="auto">${escapeHtml(originalText)}</p>${data.originalTextEn ? `<p dir="auto"><b>English reading</b> ${escapeHtml(data.originalTextEn)}</p>` : ""}</section><div class="section-title"><span>CLAIM BY CLAIM REVIEW</span><b>${data.subClaims.length} entries</b></div>${claimsHtml}<p class="caveat"><b>How to read confidence:</b> Model confidence describes the model’s assessment. It is not the probability that a claim is true. Evidence matching scores measure retrieval relevance, not source reliability. In enhanced mode a clear published rating can change the verdict; two independent, strongly aligned GDELT headlines can create a provisional signal. Article text is not fetched, so review the linked publisher pages.</p><footer class="footer">FactLens · Generated ${escapeHtml(generatedAt)} PKT · ${escapeHtml(data.decompositionMethod || "Standard claim extraction")}${data.usedRetry ? " · bounded retry performed" : ""}${data.usedWikipediaFallback ? " · Wikipedia context used" : ""}</footer></main><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),250));</script></body></html>`;
     printWindow.document.open();
     printWindow.document.write(reportHtml);
     printWindow.document.close();
@@ -3592,7 +4069,16 @@ function FactCheckReport({ data, originalText, onCopied, isLiveBackend, onReview
             <span><b>{data.overallConfidence == null ? "N A" : `${data.overallConfidence}%`}</b><small>confidence</small></span>
           </div>
         </div>
-        <div className="fl-result-score" style={{ "--result-tone": gaugeColor }}>
+        <div
+          ref={scoreRef}
+          className={`fl-result-score${scoreVisible ? " is-visible" : ""}`}
+          style={{
+            "--result-tone": gaugeColor,
+            "--score-target": `${Math.max(0, Math.min(100, Number(data.overallConfidence) || 0)) * 3.6}deg`,
+          }}
+          role="img"
+          aria-label={data.overallConfidence == null ? "Case reviewed, confidence not reported" : `${data.overallConfidence}% model confidence`}
+        >
           <div><span>{data.overallConfidence == null ? "FILE" : `${data.overallConfidence}%`}</span><small>{data.overallConfidence == null ? "reviewed" : "confidence"}</small></div>
           <i /><i /><i />
         </div>
@@ -3660,7 +4146,7 @@ function FactCheckReport({ data, originalText, onCopied, isLiveBackend, onReview
             {data.usedWikipediaFallback && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium" style={{ color: C.info, backgroundColor: C.infoSoft, fontFamily: BODY }}>
                 <Globe2 className="w-3.5 h-3.5" />
-                Optional Wikipedia fallback used - future flow preview
+                Optional Wikipedia fallback used: future flow preview
               </span>
             )}
           </div>
@@ -3711,7 +4197,7 @@ function FactCheckReport({ data, originalText, onCopied, isLiveBackend, onReview
         {isLiveBackend && data.usedOnlineRetrieval && data.onlineErrors.length > 0 && (
           <ul className="mt-2 flex flex-col gap-1">
             {data.onlineErrors.map((error, i) => (
-              <li key={i} className="text-[11px]" style={{ color: C.warn, fontFamily: BODY }}>{error}</li>
+              <li key={i} className="text-[11px]" style={{ color: C.warn, fontFamily: BODY }}>{formatOnlineError(error)}</li>
             ))}
           </ul>
         )}
@@ -3721,7 +4207,7 @@ function FactCheckReport({ data, originalText, onCopied, isLiveBackend, onReview
 
       {data.corefResolutions.length > 0 && (
         <Disclosure icon={Link2} title="Context resolution" subtitle={`${data.corefResolutions.length} reference${data.corefResolutions.length > 1 ? "s" : ""} resolved automatically`} accent={C.info}>
-          <p className="text-xs mb-3" style={{ color: C.inkFaint, fontFamily: BODY }}>Before analyzing the text, FactLens automatically figures out what each pronoun refers to - this happens on its own, the user never resolves anything manually.</p>
+          <p className="text-xs mb-3" style={{ color: C.inkFaint, fontFamily: BODY }}>Before analyzing the text, FactLens automatically figures out what each pronoun refers to. This happens on its own, so the user never resolves anything manually.</p>
           <div className="flex flex-col gap-2">
             {data.corefResolutions.map((c, i) => (
               <div key={i} className="flex items-center gap-2 text-sm flex-wrap" style={{ fontFamily: BODY }}>
@@ -3734,10 +4220,10 @@ function FactCheckReport({ data, originalText, onCopied, isLiveBackend, onReview
         </Disclosure>
       )}
 
-      <Disclosure icon={FileText} title="Claim breakdown" subtitle={`${data.decompositionMethod === "llm" ? "Model-based claim extraction" : "Rule-based baseline decomposition"} • ${data.subClaims.length} sub-claim${data.subClaims.length > 1 ? "s" : ""}`} defaultOpen>
+      <Disclosure icon={FileText} title="Claim breakdown" subtitle={`${data.decompositionMethod === "llm" ? "Model based claim extraction" : "Rule based baseline decomposition"} • ${data.subClaims.length} sub claim${data.subClaims.length > 1 ? "s" : ""}`} defaultOpen>
         <p className="text-xs mb-3" style={{ color: C.inkFaint, fontFamily: BODY }}>
           {data.decompositionMethod === "llm"
-            ? "FactLens extracts each factual claim as a standalone sentence with a language model (Qwen2.5-3B-Instruct): reported claims without who said them, references resolved, questions left out."
+            ? "FactLens extracts each factual claim as a standalone sentence with a language model (Qwen 2.5 3B Instruct): reported claims without who said them, references resolved, questions left out."
             : "FactLens decomposes complex sentences into atomic, independently verifiable claims using spaCy dependency parse rules (Iteration 1 baseline)."}
         </p>
         <ClaimExplorer claims={data.subClaims} />
@@ -3754,15 +4240,15 @@ function FactCheckReport({ data, originalText, onCopied, isLiveBackend, onReview
 const HATE_DONE = [
   ["Datasets cleaned into one schema", "HateXplain (19,192 English rows), HateCheck (3,728 English test cases) and a clean Urdu set (7,770 rows) now share the same columns: text, label, target, language, source, split."],
   ["Train, validation and test splits ready", "HateXplain and the Urdu set are split for training. HateCheck is kept for testing only and is never trained on."],
-  ["Data tools written", "Scripts to prepare the data, find exact and near-duplicate texts, add English and Urdu labels, and review machine translations. The original text is never changed."],
+  ["Data tools written", "Scripts to prepare the data, find exact and near duplicate texts, add English and Urdu labels, and review machine translations. The original text is never changed."],
   ["Result format fixed in the API", "The backend already returns classification, target, cues and reason, so the trained model can replace the placeholder without changing the interface."],
 ];
 
 const HATE_NEXT = [
-  ["Remove duplicate leakage", "Run the near-duplicate check on every file and fix duplicates that carry different labels, so test data does not leak into training."],
+  ["Remove duplicate leakage", "Run the near duplicate check on every file and fix duplicates that carry different labels, so test data does not leak into training."],
   ["Check the Urdu data", "A native Urdu speaker reviews the target group terms and a sample of translations. Machine translations are not used for evaluation unchecked."],
   ["Add Roman Urdu data", "Prepare RUHSOLD so Roman Urdu text is classified directly instead of only being converted to English."],
-  ["Train the classifier", "Fine-tune a multilingual transformer on HateXplain and the Urdu set. Report macro-F1 per label and per language."],
+  ["Train the classifier", "Fine tune a multilingual transformer on HateXplain and the Urdu set. Report macro F1 per label and per language."],
   ["Test with HateCheck", "Find weak cases such as negation, quoted slurs and neutral group mentions, then fix them."],
   ["Target group and cue words", "Name the targeted group and highlight the words that drove the decision."],
   ["Connect to the case file", "Replace the keyword placeholder with the model, run it per sentence, and show the result in this tab, with tests and a short report section."],
@@ -3902,6 +4388,8 @@ function ModeComparison({ data, comparison, busy, onCompare }) {
   }
   const notEnoughIn = (claims) => claims.filter((c) => c.status === "Fact" && c.verdict === "Not Enough Evidence").length;
   const onlineWithContext = enhancedClaims.filter((c) => (c.onlineEvidence || []).length > 0).length;
+  const onlineLookupUnavailable = onlineWithContext === 0
+    && (comparison?.enhanced?.onlineErrors || []).length > 0;
   const verdictTone = (verdict) => verdict === "Supported" ? C.supported : verdict === "Refuted" ? C.refuted : verdict === "Not Enough Evidence" ? C.warn : C.inkSoft;
   const formatRunTime = (time) => time == null ? "Not reported" : time >= 1000 ? `${(time / 1000).toFixed(2)} sec` : `${time} ms`;
 
@@ -3962,8 +4450,44 @@ function ModeComparison({ data, comparison, busy, onCompare }) {
                     ].map((modeResult) => (
                       <section key={modeResult.label} className={`fl-mode-result-card ${modeResult.label.toLowerCase()}`}>
                         <div className="fl-mode-result-top"><span>{modeResult.label}</span><b style={{ color: modeResult.checked ? verdictTone(modeResult.verdict) : C.inkFaint }}>{modeResult.verdict}{modeResult.checked && modeResult.claim?.confidence != null ? ` · ${modeResult.claim.confidence}% confidence` : ""}</b></div>
-                        <p dir="auto">{modeResult.checked ? (modeResult.claim?.evidence || "No passage text was returned.") : (modeResult.claim?.reason || "This statement was not checked as a factual claim.")}</p>
-                        <small dir="auto">Source: {modeResult.checked ? (modeResult.claim?.source || "Not reported") : "No decision passage used"}</small>
+                        <p dir="auto">{modeResult.checked
+                          ? modeResult.verdict === "Not Enough Evidence"
+                            ? (modeResult.claim?.reason || "The available evidence did not settle this claim.")
+                            : (modeResult.claim?.evidence || "No passage text was returned.")
+                          : (modeResult.claim?.reason || "This statement was not checked as a factual claim.")}</p>
+                        <small dir="auto">{modeResult.label === "Enhanced" ? "Local evidence source: " : "Source: "}{modeResult.checked
+                          ? modeResult.verdict === "Not Enough Evidence"
+                            ? (modeResult.claim?.source && !/no relevant|no match|empty/i.test(modeResult.claim.source)
+                              ? `Candidate from ${modeResult.claim.source}; not decisive`
+                              : "No deciding source")
+                            : (modeResult.claim?.source || "Not reported")
+                          : "No decision passage used"}</small>
+                        {modeResult.label === "Enhanced" && (
+                          <div className="fl-mode-online-evidence">
+                            <span>ONLINE SOURCES</span>
+                            {(modeResult.claim?.onlineEvidence || []).length > 0 ? (
+                              <ul>
+                                {modeResult.claim.onlineEvidence.slice(0, 3).map((item, itemIndex) => {
+                                  const safeUrl = /^https?:\/\//i.test(item.url || "") ? item.url : null;
+                                  return (
+                                    <li key={item.url || `${item.title}-${itemIndex}`}>
+                                      <b>{item.kind === "fact_check" ? "Published fact check" : "Coverage context"}</b>
+                                      {item.rating && <em>Rating: {item.rating}</em>}
+                                      {safeUrl ? <a href={safeUrl} target="_blank" rel="noreferrer noopener">{item.title || item.publisher || "Open source"}<ExternalLink /></a> : <p>{item.title || "Source title unavailable"}</p>}
+                                      {item.publisher && <small>{item.publisher}</small>}
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            ) : (
+                              <p>{modeResult.claim?.onlineErrors?.length
+                                ? `Online lookup could not complete: ${modeResult.claim.onlineErrors.map(formatOnlineError).join(" · ")}`
+                                : modeResult.claim?.onlineChecked
+                                  ? "No online source matched this claim in this run."
+                                  : "No online lookup completed for this claim."}</p>
+                            )}
+                          </div>
+                        )}
                       </section>
                     ))}
                   </div>
@@ -3973,18 +4497,24 @@ function ModeComparison({ data, comparison, busy, onCompare }) {
           </div>
 
           <div className="fl-mode-summary">
-            <span className="fl-mode-summary-result">{changedRows.length === 0 ? "Verdicts unchanged across both modes" : `${changedRows.length} verdict${changedRows.length > 1 ? "s" : ""} changed`}</span>
+            <span className="fl-mode-summary-result">{changedRows.length > 0
+              ? `${changedRows.length} verdict${changedRows.length > 1 ? "s" : ""} changed`
+              : onlineLookupUnavailable
+                ? "Online lookup unavailable; enhanced result stays local"
+                : onlineWithContext > 0
+                  ? "Online sources reviewed; verdicts unchanged"
+                  : "No matching online sources; verdicts unchanged"}</span>
             <span>{notEnoughIn(baseClaims)} inconclusive in baseline</span>
             <span>{notEnoughIn(enhancedClaims)} inconclusive in enhanced</span>
             <span>Online sources for {onlineWithContext} claim{onlineWithContext === 1 ? "" : "s"}</span>
           </div>
           {(comparison.enhanced.onlineErrors || []).length > 0 && (
             <p className="text-xs" style={{ color: C.inkFaint, fontFamily: BODY }}>
-              Online step: {comparison.enhanced.onlineErrors.join(" · ")}
+              Online step: {comparison.enhanced.onlineErrors.map(formatOnlineError).join(" · ")}
             </p>
           )}
           <p className="fl-mode-caveat">
-            Enhanced mode reuses the same local analysis and then checks the claims online. A clear published fact-check rating can change the verdict; caveated ratings and coverage links do not. Differences above are measured, not assumed.
+            Enhanced mode reuses the local analysis and adds online lookups for factual claims. A clear published rating from Google Fact Check Tools can replace a conflicting local verdict. GDELT can change a verdict provisionally only when at least two independent publisher headlines strongly agree with the claim under NLI. GDELT does not fetch article text, so open the linked publishers to review the complete reporting. This comparison shows measured results and timings for this run.
           </p>
         </div>
       )}
@@ -4215,7 +4745,7 @@ function SavedCasesDialog({ cases, onClose, onOpen, onDelete, onTogglePin, onUpd
     <div className="fl-cases-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="fl-cases-dialog" role="dialog" aria-modal="true" aria-labelledby="fl-cases-title">
         <header className="fl-cases-header">
-          <div><span><FolderOpen /> YOUR RESEARCH SHELF</span><h2 id="fl-cases-title">Saved case files</h2><p>Saved on this browser for quick access later.</p></div>
+          <div><span><FolderOpen /> YOUR RESEARCH SHELF</span><h2 id="fl-cases-title">Saved case files</h2><p>Pick up where an earlier question left off. Your reports stay on this browser until you export or clear them.</p></div>
           <button type="button" className="fl-cases-close" onClick={onClose} aria-label="Close saved case files"><X /></button>
         </header>
         <div className="fl-cases-scroll">
@@ -4333,7 +4863,7 @@ function DualLensOverview({ factCheck, hateSpeech, onSelect }) {
         </button>
         <span className="fl-dual-lens-bridge" aria-hidden="true"><span>↔</span></span>
         <button type="button" className="fl-dual-lens-card language-lens-card" onClick={() => onSelect("hatespeech")}>
-          <span className="fl-dual-card-label"><span className="fl-dual-card-index">02</span><Languages /> LANGUAGE CONTEXT <i>PROTOTYPE</i></span>
+          <span className="fl-dual-card-label"><span className="fl-dual-card-index">02</span><Languages /> HATE SPEECH REVIEW <i>PROTOTYPE</i></span>
           <strong className="fl-dual-result">{hateSpeech?.classification || "No preview"}</strong>
           <span className="fl-dual-card-meta">{cueCount} phrase{cueCount === 1 ? "" : "s"} returned{hateSpeech?.target && hateSpeech.target !== "None" ? ` · Likely target: ${hateSpeech.target}` : " · No target identified"}</span>
           <span className="fl-dual-card-caveat">Keyword based preview, not a trained classifier.</span>
@@ -4362,12 +4892,12 @@ function ResultsScreen({ originalText, results, onReset, onCopied, comparison, c
   }, []);
 
   return (
-     <div className="fl-page-enter relative min-h-screen overflow-x-clip px-6 py-10" style={{ backgroundColor: C.paper }}>
-      <CursorPixelGrid />
+     <div className="fl-scene-results fl-page-enter relative min-h-screen overflow-x-clip px-6 py-10" style={{ backgroundColor: C.paper }}>
+      <CursorPixelGrid palette="warm" />
       <div className="fl-backdrop" aria-hidden="true" />
       <div className="relative z-10 w-full">
         <div
-          className="sticky top-0 z-40 -mx-6 px-6 py-3 mb-8 flex items-center justify-between fl-fade-up"
+          className="fl-result-nav sticky top-0 z-40 -mx-6 px-6 py-3 mb-8 flex items-center justify-between fl-fade-up"
           style={{
             backgroundColor: scrolled ? `${C.paper}F2` : "transparent",
             backdropFilter: scrolled ? "blur(6px)" : "none",
@@ -4390,12 +4920,28 @@ function ResultsScreen({ originalText, results, onReset, onCopied, comparison, c
           </div>
         </div>
 
+        <div className="fl-investigation-chapters fl-result-chapters" aria-label="Review progress">
+          <span className="is-complete"><b>01</b> YOUR QUESTION</span><i className="is-complete" />
+          <span className="is-complete"><b>02</b> FOLLOW THE EVIDENCE</span><i className="is-complete" />
+          <span className="is-current"><b>03</b> YOUR ANSWER</span>
+        </div>
         <div className="flex items-center gap-2 mb-3 fl-fade-up">
           <Sparkles className="w-3.5 h-3.5" style={{ color: C.brand }} />
             <span className="text-xs" style={{ color: C.inkFaint, fontFamily: BODY }}>
-            Dual lens analysis: cross referencing factual assertions and contextual harm in a single case file.
+            The question you brought in, followed through evidence and language context.
           </span>
         </div>
+
+        <section className="fl-investigation-outcome fl-fade-up" aria-label="Your question and FactLens response">
+          <div className="fl-investigation-outcome-marker"><span>03</span><i /></div>
+          <div className="fl-investigation-outcome-copy">
+            <span>YOUR QUESTION, IN CONTEXT</span>
+            <h1>{results.hateSpeech?.classification && results.hateSpeech.classification !== "Normal" ? "We checked the claim. We reviewed the language." : "You brought a claim. Here is what the record says."}</h1>
+            <blockquote dir="auto">“{originalText}”</blockquote>
+            <p>Fact checking and hate speech review stay separate, so each answer is clear about what it can support.</p>
+          </div>
+          <div className="fl-investigation-outcome-lenses" aria-hidden="true"><span><ShieldCheck /> FACT CHECK</span><i /><span><Languages /> HATE REVIEW</span></div>
+        </section>
 
         <DualLensOverview factCheck={results.factCheck} hateSpeech={results.hateSpeech} onSelect={setTab} />
 
@@ -4599,7 +5145,7 @@ export default function App() {
               ...(c.wikipedia_checked ? [
                 (c.source || "").includes("Wikipedia")
                   ? { label: `Wikipedia lookup: ${c.verdict_ur || c.verdict} (${c.source})`, state: "info" }
-                  : { label: `Wikipedia lookup: checked, no clear evidence - ${c.wikipedia_note}`, state: "info" },
+                  : { label: `Wikipedia lookup: no clear evidence. ${c.wikipedia_note}`, state: "info" },
               ] : []),
               ...(c.online_checked ? [
                 (c.online_evidence || []).length > 0
@@ -4943,11 +5489,14 @@ export default function App() {
 
   return (
     <div style={{ fontFamily: BODY }}>
-      {screen === "loading" && traceMode === "live" && <LiveTraceScreen trace={trace} receivedAny={traceReceived} inputText={analyzedText} />}
-      {screen === "loading" && traceMode === "offline" && <LoadingScreen stageIndex={stageIndex} usedRetry={pendingRetry} usedWikipediaFallback={pendingWikipedia} corefCount={pendingCorefCount} analyzedText={analyzedText} />}
-      {screen === "results" && results && <ResultsScreen key={`${activeSavedCaseId || "current"}-${openedCaseRevision}`} originalText={analyzedText} results={results} onReset={reset} onCopied={(message = "Report copied") => setToast(message)} comparison={comparison} compareBusy={compareBusy} onCompare={compareModes} onSaveCase={saveCurrentCase} isSaved={!!activeSavedCaseId} onOpenCases={() => setCasesOpen(true)} onReviewFeedback={updateReviewFeedback} />}
-      {screen === "input" && <InputScreen text={text} setText={setText} onAnalyze={runAnalysis} shakeKey={shake} onOpenLive={() => { transitionScreen("live"); window.scrollTo(0, 0); }} mode={mode} setMode={setMode} onOpenCases={() => setCasesOpen(true)} caseCount={savedCases.length} />}
-      {screen === "live" && <LiveFactCheck CursorPixelGrid={CursorPixelGrid} onBack={() => { transitionScreen("input"); window.scrollTo(0, 0); }} />}
+      <div key={screen} className={`fl-scene-frame fl-scene-${screen}`}>
+        {screen === "loading" && traceMode === "live" && <LiveTraceScreen trace={trace} receivedAny={traceReceived} inputText={analyzedText} />}
+        {screen === "loading" && traceMode === "offline" && <LoadingScreen stageIndex={stageIndex} usedRetry={pendingRetry} usedWikipediaFallback={pendingWikipedia} corefCount={pendingCorefCount} analyzedText={analyzedText} />}
+        {screen === "results" && results && <ResultsScreen key={`${activeSavedCaseId || "current"}-${openedCaseRevision}`} originalText={analyzedText} results={results} onReset={reset} onCopied={(message = "Report copied") => setToast(message)} comparison={comparison} compareBusy={compareBusy} onCompare={compareModes} onSaveCase={saveCurrentCase} isSaved={!!activeSavedCaseId} onOpenCases={() => setCasesOpen(true)} onReviewFeedback={updateReviewFeedback} />}
+        {screen === "input" && <InputScreen text={text} setText={setText} onAnalyze={runAnalysis} shakeKey={shake} onOpenLive={() => { transitionScreen("live"); window.scrollTo(0, 0); }} mode={mode} setMode={setMode} onOpenCases={() => setCasesOpen(true)} caseCount={savedCases.length} />}
+        {screen === "live" && <LiveFactCheck CursorPixelGrid={CursorPixelGrid} onBack={() => { transitionScreen("input"); window.scrollTo(0, 0); }} />}
+      </div>
+      <FactLensPreloader />
       {casesOpen && <SavedCasesDialog cases={savedCases} onClose={() => setCasesOpen(false)} onOpen={openSavedCase} onDelete={deleteSavedCase} onTogglePin={toggleSavedCasePin} onUpdateTags={updateSavedCaseTags} onExport={exportSavedCases} onImport={importSavedCases} currentText={screen === "results" ? analyzedText : null} currentResults={screen === "results" ? results : null} onCompare={compareSavedCase} />}
       {historyComparison && <HistoryComparisonDialog savedCase={historyComparison.savedCase} currentResult={historyComparison.currentResult} onClose={() => setHistoryComparison(null)} />}
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
