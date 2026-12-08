@@ -12,7 +12,7 @@ import {
   FileText, AlertTriangle, Globe2, Database, ArrowUpRight, Sparkles,
   ArrowRight, Settings2, Link2, RefreshCw, MessageSquare, Copy, Check,
   Command, Mic, Upload, Volume2, Square, Languages, Circle, MinusCircle,
-  Landmark, FlaskConical, Syringe, Video, Plus, ExternalLink, ShieldCheck,
+  Landmark, FlaskConical, Syringe, Plus, ExternalLink, ShieldCheck,
   Bookmark, FolderOpen, Trash2, Search, Printer, Network, Activity, UsersRound,
 } from "lucide-react";
 
@@ -820,8 +820,6 @@ function CursorPixelGrid({ palette = "green", clipSelector = null } = {}) {
   return <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-0" aria-hidden="true" />;
 }
 
-const WarmCursorPixelGrid = (props) => <CursorPixelGrid palette="warm" {...props} />;
-
 const MEGA_MENUS = {
   pipelines: {
     columns: [
@@ -1076,7 +1074,9 @@ function FactLensStorySection({ onFactStory, onHateStory }) {
   const currentStorySample = STORY_WALKTHROUGHS[storySampleIndex];
   const currentStorySampleRef = useRef(currentStorySample);
   const scheduleWalkerUpdate = useRef(null);
-  currentStorySampleRef.current = currentStorySample;
+  useEffect(() => {
+    currentStorySampleRef.current = currentStorySample;
+  }, [currentStorySample]);
   const visibleClaim = walkStep === "typing" ? currentStorySample.text.slice(0, typedLength)
     : ["checking", "result"].includes(walkStep) ? currentStorySample.text : "";
   const currentHateSample = HATE_STORY_EXAMPLES[storySampleIndex % HATE_STORY_EXAMPLES.length];
