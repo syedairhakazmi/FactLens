@@ -1,6 +1,6 @@
 """Speech recognition for the live module: faster-whisper, local, free
 
-Supports English, Urdu, or auto language detection. Forcing the wrong language (e.g. Urdu on
+Supports English, Urdu, auto detection, or per utterance detection for mixed English and Urdu. Forcing the wrong language (e.g. Urdu on
 English speech) makes Whisper hallucinate script and confidence — so the default is auto.
 
 model: the first of large-v3-turbo, small, base that is already in the Hugging Face cache (FACTLENS_LIVE_ASR_MODEL names the one to try
@@ -82,12 +82,14 @@ def model_names ():
     return ([first] if first else []) + [name for name in MODEL_CHAIN if name != first]
 
 def normalize_language (language):
-    # "auto" | "en" | "ur" (anything else becomes auto)
+    # "auto" | "en" | "ur" | "mixed" (anything else becomes auto)
     choice = (language or DEFAULT_LANGUAGE).strip ().lower ()
     if choice in ("en", "eng", "english"):
         return "en"
     if choice in ("ur", "urd", "urdu"):
         return "ur"
+    if choice in ("mixed", "en-ur", "en_ur", "english + urdu"):
+        return "mixed"
     return "auto"
 
 def _cuda_available ():
@@ -192,7 +194,7 @@ def _run (audio, language):
     model, name = get_model ()
     wanted = normalize_language (language)
     # None lets Whisper detect the spoken language — critical for English videos that used to be forced to Urdu
-    whisper_language = None if wanted == "auto" else wanted
+    whisper_language = None if wanted in ("auto", "mixed") else wanted
     segments, info = model.transcribe (
         audio,
         language = whisper_language,
@@ -206,7 +208,7 @@ def _run (audio, language):
         log_prob_threshold = LOG_PROB_THRESHOLD,
     )
     detected = getattr (info, "language", None)
-    if wanted != "auto":
+    if wanted in ("en", "ur"):
         spoken = wanted
     elif detected in ("en", "ur"):
         spoken = detected
@@ -251,7 +253,7 @@ def _run_segments (audio, language, on_segment = None, on_language = None):
     # soon as it is decoded, so the page can show the transcript while the rest of the video is still being transcribed
     model, name = get_model ()
     wanted = normalize_language (language)
-    whisper_language = None if wanted == "auto" else wanted
+    whisper_language = None if wanted in ("auto", "mixed") else wanted
     segments, info = model.transcribe (
         audio,
         language = whisper_language,
@@ -265,7 +267,7 @@ def _run_segments (audio, language, on_segment = None, on_language = None):
         log_prob_threshold = LOG_PROB_THRESHOLD,
     )
     detected = getattr (info, "language", None)
-    if wanted != "auto":
+    if wanted in ("en", "ur"):
         spoken = wanted
     elif detected in ("en", "ur"):
         spoken = detected

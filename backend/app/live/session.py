@@ -8,7 +8,7 @@ two modes, chosen when the session is created:
 flow of the stream mode (speech is segmented, transcribed and checked as three overlapping stages so verdicts keep pace with what is being said):
   1. the audio of the file is decoded incrementally (stream/stream.py) and cut into utterances at the pauses as it arrives (segmenter.py)
      a "hearing" event is sent as soon as a stretch of speech is cut, so the page can mark that moment while ASR still runs
-  2. ASR worker: each utterance -> text (asr.py, local, CPU or GPU; language = auto | en | ur). a "transcript" event is sent at once
+  2. ASR worker: each utterance -> text (asr.py, local, CPU or GPU; language = auto | en | ur | mixed). a "transcript" event is sent at once
      decoding keeps going while this worker runs, so the next sentences are already queued
   3. checker threads: the text -> the app's normal pipeline (translation, claims, corpus, Wikipedia), run in the "live" profile
      (app/llm_profile.py): the Groq key GROQ_API_KEY_LIVE and the rule-based claim splitter. one "claim" event per claim
@@ -35,6 +35,7 @@ import re
 import threading
 import time
 import uuid
+from types import SimpleNamespace
 
 from app.live import asr
 from app.llm_profile import use_profile
@@ -247,6 +248,40 @@ def _as_claim (sentence, status, result = None, reason = None, wikipedia = False
         "wikipedia_checked": wikipedia,
     }
 
+
+def _enhance_claim (claim, claim_text, is_urdu):
+    # Reuse the same online services and verdict guard as /api/analyze enhanced mode.
+    from app.api import main as text_pipeline
+    from app.online import search as online_search
+
+    original_verdict = claim.get ("verdict")
+    online_result = online_search.search_online (claim_text, is_urdu = is_urdu)
+    evidence = [text_pipeline.OnlineEvidence (**item) for item in online_result.get ("items", [])]
+    candidate = SimpleNamespace (
+        text = claim_text, verdict = original_verdict, verdict_ur = claim.get ("verdict_ur"),
+        confidence = claim.get ("confidence"), evidence = claim.get ("evidence"),
+        evidence_ur = claim.get ("evidence_ur"), evidence_ur_pending = False,
+        tense_note = None, source = claim.get ("source"), source_title = None, source_id = None,
+        bm25_score = None, embedding_score = None, related_evidence = [], evidence_conflicts = [],
+        reason = claim.get ("reason"), reason_ur = None, online_evidence = evidence,
+    )
+    text_pipeline._apply_online_decision (candidate, is_urdu, claim_text)
+    claim.update ({
+        "verdict": candidate.verdict, "verdict_ur": candidate.verdict_ur,
+        "confidence": candidate.confidence, "evidence": candidate.evidence,
+        "evidence_ur": candidate.evidence_ur, "source": candidate.source,
+        "source_title": candidate.source_title, "source_id": candidate.source_id,
+        "reason": candidate.reason, "online_checked": bool (online_result.get ("checked")),
+        "online_services": list (online_result.get ("services") or []),
+        "online_evidence": list (online_result.get ("items") or []),
+        "online_errors": list (online_result.get ("errors") or []),
+        "online_elapsed_ms": online_result.get ("elapsed_ms"),
+        "online_verdict_changed": candidate.verdict != original_verdict,
+        "online_previous_verdict": original_verdict if candidate.verdict != original_verdict else None,
+    })
+    return claim
+
+
 def _to_english (text):
     # the English reading of an Urdu sentence (live Groq key), or None when it cannot be translated.
     # the claim splitter and the checker are English models: judging the raw Urdu gave near-random verdicts
@@ -400,13 +435,17 @@ def _overall (claims):
         return "Not Enough Evidence"
     return "Not Applicable"
 
-def check_text (text, context = "", urdu = None, topic = ""):
+
+def check_text (text, context = "", urdu = None, topic = "", enhanced = False):
+
     # the text checker's steps for whole sentences: Urdu is translated, coreference is resolved against the sentences spoken just
     # before (context), the text is split into claims, and each factual claim is looked up. urdu says the speech was Urdu (the
     # session passes it for sentences it already translated, so the Urdu evidence checks still apply)
     # FACTLENS_LIVE_FULL_PIPELINE=1 runs the full text pipeline instead. FACTLENS_LIVE_WIKIPEDIA=0 skips the Wikipedia step.
     if os.environ.get ("FACTLENS_LIVE_FULL_PIPELINE", "0") == "1":
-        return _check_text_full (text)
+
+        return _check_text_full (text, mode = "enhanced" if enhanced else "baseline")
+
     use_wikipedia = os.environ.get ("FACTLENS_LIVE_WIKIPEDIA", "1") != "0"
     in_urdu = bool (_URDU_LETTERS.search (text or ""))
     translation = None
@@ -433,14 +472,24 @@ def check_text (text, context = "", urdu = None, topic = ""):
             claims.append (_blank_claim (sentence, "Non-Checkable", "Not a complete statement, so it was not checked."))
             continue
         result, wikipedia = _look_up (sentence, spoken_urdu, use_wikipedia, topic)
-        claims.append (_as_claim (sentence, "Fact", result, wikipedia = wikipedia))
+
+        claim = _as_claim (sentence, "Fact", result, wikipedia = wikipedia)
+        if enhanced:
+            try:
+                _enhance_claim (claim, sentence, spoken_urdu)
+            except Exception as exc:
+                claim.update ({"online_checked": False, "online_services": [], "online_evidence": [],
+                               "online_errors": ["Online retrieval failed: " + type (exc).__name__],
+                               "online_elapsed_ms": 0, "online_verdict_changed": False})
+        claims.append (claim)
+
     return {"translation": translation, "language": "ur" if spoken_urdu else "en", "overall": _overall (claims), "claims": claims}
 
-def _check_text_full (text):
+def _check_text_full (text, mode = "baseline"):
     # the full app pipeline, kept behind a flag for when speed does not matter
     from app.api.main import analyze_pipeline, AnalyzeRequest
     with use_profile ("live"):
-        result = analyze_pipeline (AnalyzeRequest (text = text))
+        result = analyze_pipeline (AnalyzeRequest (text = text, mode = mode))
     claims = []
     for item in result.fact_check.sub_claims:
         claims.append ({
@@ -455,6 +504,12 @@ def _check_text_full (text):
             "source": item.source,
             "reason": item.reason,
             "wikipedia_checked": bool (item.wikipedia_checked),
+            "online_checked": bool (getattr (item, "online_checked", False)),
+            "online_services": getattr (item, "online_services", None) or [],
+            "online_evidence": [entry.model_dump () for entry in (getattr (item, "online_evidence", None) or [])],
+            "online_errors": getattr (item, "online_errors", None) or [],
+            "online_elapsed_ms": getattr (item, "online_elapsed_ms", None) or 0,
+            "online_verdict_changed": bool (item.reason and ("Verdict changed based on" in item.reason or "Provisional verdict changed" in item.reason)),
         })
     return {"translation": result.original_text_en, "language": result.language, "overall": result.fact_check.overall_verdict, "claims": claims}
 
@@ -463,13 +518,14 @@ def _key (text):
     return re.sub (r"[\s\W_]+", " ", text, flags = re.UNICODE).strip ().casefold ()
 
 class LiveSession:
-    def __init__ (self, session_id, path, name = None, language = "auto", mode = "stream"):
+    def __init__ (self, session_id, path, name = None, language = "auto", mode = "stream", verification_mode = "baseline"):
         self.id = session_id
         self.path = path
         self.name = name or path
         self.language = asr.normalize_language (language)
         self.mode = mode if mode in ("file", "stream") else "stream"
-        self._locked_language = None if self.language == "auto" else self.language
+        self.verification_mode = verification_mode if verification_mode in ("baseline", "enhanced") else "baseline"
+        self._locked_language = None if self.language in ("auto", "mixed") else self.language
         self.events = []
         self.status = "created"
         self.finished = False
@@ -512,6 +568,7 @@ class LiveSession:
     def info (self):
         return {"session_id": self.id, "name": self.name, "status": self.status, "finished": self.finished,
                 "duration": self.duration, "events": len (self.events), "mode": self.mode,
+                "verification_mode": self.verification_mode,
                 "language": self._locked_language or self.language}
 
     # ------------------------------------------------------------------ control
@@ -590,7 +647,9 @@ class LiveSession:
             info = media_info (self.path)
             self.duration = info.get ("duration")
             self.status = "running"
-            lang_label = {"auto": "auto-detect English/Urdu", "en": "English", "ur": "Urdu"}.get (self.language, self.language)
+
+            lang_label = {"auto": "auto-detect English/Urdu", "en": "English", "ur": "Urdu", "mixed": "mixed English/Urdu"}.get (self.language, self.language)
+
             self.emit ("status", stage = "ready", message = "Processing the video in the backend (" + lang_label + ") — it plays as soon as the first sentence is written",
                        duration = self.duration, language = self.language, mode = "file")
             self.emit ("status", stage = "loading_model", message = "Loading the speech model...")
@@ -654,7 +713,7 @@ class LiveSession:
             info = media_info (self.path)
             self.duration = info.get ("duration")
             self.status = "running"
-            lang_label = {"auto": "auto-detect English/Urdu", "en": "English", "ur": "Urdu"}.get (self.language, self.language)
+            lang_label = {"auto": "auto-detect English/Urdu", "en": "English", "ur": "Urdu", "mixed": "mixed English/Urdu"}.get (self.language, self.language)
             self.emit ("status", stage = "ready", message = "Streaming speech as it is spoken — claims are checked in parallel (" + lang_label + ")", duration = self.duration, language = self.language)
             self.emit ("status", stage = "loading_model", message = "Loading the speech model...")
             described = load_model ()
@@ -880,7 +939,12 @@ class LiveSession:
                 self._seen [key] = entry
         if owner:
             try:
-                entry ["result"] = check_text (text, context = context, urdu = urdu, topic = topic)
+
+                check_options = {"context": context, "urdu": urdu, "topic": topic}
+                if self.verification_mode == "enhanced":
+                    check_options ["enhanced"] = True
+                entry ["result"] = check_text (text, **check_options)
+
             except Exception as exc:
                 entry ["error"] = exc
             finally:
@@ -902,16 +966,20 @@ _REGISTRY_LOCK = threading.Lock ()
 class Busy (Exception):
     pass
 
-def create_session (path, name = None, language = "auto", mode = "stream"):
+def create_session (path, name = None, language = "auto", mode = "stream", verification_mode = "baseline"):
     with _REGISTRY_LOCK:
         if any (session.running for session in SESSIONS.values ()):
             raise Busy ("Another live session is still running. Stop it or wait for it to finish.")
         finished = [key for key, session in SESSIONS.items () if session.finished]
         for key in finished [:max (0, len (finished) - MAX_KEPT_SESSIONS + 1)]:
             del SESSIONS [key]
-        session = LiveSession (uuid.uuid4 ().hex [:12], path, name, language = language, mode = mode)
+        session = LiveSession (uuid.uuid4 ().hex [:12], path, name, language = language, mode = mode, verification_mode = verification_mode)
         SESSIONS [session.id] = session
         return session
 
 def get_session (session_id):
     return SESSIONS.get (session_id)
+
+def get_active_session ():
+    with _REGISTRY_LOCK:
+        return next ((session for session in SESSIONS.values () if session.running), None)

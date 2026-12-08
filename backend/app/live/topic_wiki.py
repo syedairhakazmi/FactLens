@@ -129,7 +129,10 @@ def verify (claim_text, topic = "", top_k = wv.CANDIDATE_SENTENCES):
         if entailment >= wv.NLI_THRESHOLD and grounded_all and on_topic:
             if not (claim_is_present and wv._is_historical (sentence)):
                 supporting.append ((float (entailment), passage))
-        if contradiction >= wv.NLI_THRESHOLD and grounded_any and on_topic:
+
+        # Refutation needs the full subject anchor set too; a shared country or topic word is not enough.
+        if contradiction >= wv.NLI_THRESHOLD and grounded_all and on_topic:
+
             contradicting.append ((float (contradiction), passage))
     if supporting and contradicting:
         winner = wv._clear_winner (supporting, contradicting)
