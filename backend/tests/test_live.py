@@ -14,6 +14,22 @@ import app.live.segmenter as segmenter
 import app.live.session as live
 from app import llm_profile
 
+@pytest.fixture (autouse = True)
+def no_real_line_translation (monkeypatch):
+    # the session translates each Urdu line before assembling sentences; tests never reach a real translator. an Urdu line comes
+    # back as itself, which the session treats as a finished sentence, so each test line is still checked on its own
+    monkeypatch.setattr (live, "translate_line", lambda text: (text, None))
+
+@pytest.fixture (autouse = True)
+def no_real_evidence_models (monkeypatch):
+    # the relevance / refutation checks load ranking models and the topic Wikipedia lookup goes online: tests that need them
+    # replace these stand-ins with their own
+    monkeypatch.setattr (api_main, "_urdu_relevance_gate", lambda result, *args, **kwargs: result)
+    monkeypatch.setattr (api_main, "_urdu_refutation_gate", lambda result, *args, **kwargs: result)
+    monkeypatch.setattr ("app.live.topic_wiki.verify", lambda claim, topic = "", **kwargs: (None, None))
+    # the per-line claim model is a hosted call: tests use the rule-based splitter unless they replace this
+    monkeypatch.setattr ("app.live.line_claims.standalone_claims", lambda text, context = "": None)
+
 SR = 16000
 
 # ------------------------------------------------------------------------------------------------ segmenter
@@ -183,11 +199,12 @@ def test_check_text_uses_one_corpus_lookup_not_the_full_pipeline (monkeypatch):
         {"text": "I think it is beautiful.", "status": "Opinion", "reason": "Opinion: not checked"},
     ])
     monkeypatch.setattr ("app.retrieval.searcher.retrieve", fake_retrieve)
+    monkeypatch.setattr ("app.retrieval.searcher.retrieve_translated", lambda *args, **kwargs: (_ for _ in ()).throw (AssertionError ("urdu corpus")))
     monkeypatch.setattr ("app.verification.verifier.verify_claim", fake_verify)
     monkeypatch.setattr ("app.verification.wikipedia_verifier.verify_with_wikipedia", lambda *args, **kwargs: (_ for _ in ()).throw (AssertionError ("wikipedia")))
     monkeypatch.setattr (api_main, "analyze_pipeline", lambda request: (_ for _ in ()).throw (AssertionError ("full pipeline")))
     checked = live.check_text ("Paris is the capital of France. I think it is beautiful.")
-    assert seen == [("Paris is the capital of France.", 4)]
+    assert seen == [("Paris is the capital of France.", 1)]
     assert [item ["status"] for item in checked ["claims"]] == ["Fact", "Opinion"]
     assert checked ["claims"] [0] ["verdict"] == "Supported" and checked ["claims"] [0] ["wikipedia_checked"] is False
     assert checked ["overall"] == "Supported"
@@ -195,11 +212,12 @@ def test_check_text_uses_one_corpus_lookup_not_the_full_pipeline (monkeypatch):
 def test_an_undecided_corpus_claim_is_settled_with_wikipedia (monkeypatch):
     monkeypatch.setattr (live, "_claim_units", lambda text: [{"text": "Paris is the capital of France.", "status": "Fact", "reason": None}])
     monkeypatch.setattr ("app.retrieval.searcher.retrieve", lambda *args, **kwargs: [])
+    monkeypatch.setattr ("app.retrieval.searcher.retrieve_translated", lambda *args, **kwargs: [])
     monkeypatch.setattr ("app.verification.verifier.verify_claim", lambda claim, passage: SimpleNamespace (
         verdict = "Not Enough Evidence", confidence = 40, evidence_text = "none", evidence_source = "empty", reason = "none"))
-    def wiki (claim, top_k = 8):
+    def wiki (claim, topic = "", **kwargs):
         return SimpleNamespace (verdict = "Supported", confidence = 88, evidence_text = "Paris is the capital of France.", evidence_source = "Wikipedia", reason = "wiki"), None
-    monkeypatch.setattr ("app.verification.wikipedia_verifier.verify_with_wikipedia", wiki)
+    monkeypatch.setattr ("app.live.topic_wiki.verify", wiki)
     checked = live.check_text ("Paris is the capital of France.")
     assert checked ["claims"] [0] ["verdict"] == "Supported" and checked ["claims"] [0] ["wikipedia_checked"] is True
     assert checked ["claims"] [0] ["source"] == "Wikipedia"
@@ -235,7 +253,7 @@ def _fake_pipeline (monkeypatch, texts, checked = None, ranges = None):
     spoken = iter (texts)
     monkeypatch.setattr (live, "transcribe", lambda audio, language = "auto": {"text": next (spoken), "confidence": 0.9, "uncertain": False, "model": "fake", "language": "ur" if language in ("ur", "auto") else language})
     calls = []
-    def fake_check (text):
+    def fake_check (text, **kwargs):
         calls.append (text)
         if checked:
             return checked (text)
@@ -249,15 +267,25 @@ def _run (monkeypatch_session):
     monkeypatch_session.run ()
     return [event ["type"] for event in monkeypatch_session.events]
 
-def _fake_file_pipeline (monkeypatch, segments, checked = None):
+def _fake_file_pipeline (monkeypatch, segments, checked = None, between = None):
     monkeypatch.setattr (live, "media_info", lambda path: {"duration": 10.0})
     monkeypatch.setenv ("FACTLENS_LIVE_CHECK_WORKERS", "1")
     monkeypatch.setattr (live, "load_model", lambda: "fake model on the CPU")
     monkeypatch.setattr (live, "release_model", lambda: None)
     monkeypatch.setattr (live, "audio_samples", lambda path, should_stop = None: np.zeros (10 * SR, dtype = np.float32))
-    monkeypatch.setattr (live, "transcribe_all", lambda audio, language = "auto": {"language": "en", "model": "fake", "segments": segments})
+    def fake_transcribe (audio, language = "auto", on_segment = None, on_language = None):
+        # like Whisper: the language first, then each segment as it is decoded
+        if on_language:
+            on_language ("en")
+        for number, segment in enumerate (segments):
+            if number and between:
+                between ()
+            if on_segment:
+                on_segment (segment)
+        return {"language": "en", "model": "fake", "segments": segments}
+    monkeypatch.setattr (live, "transcribe_all", fake_transcribe)
     calls = []
-    def fake_check (text):
+    def fake_check (text, **kwargs):
         calls.append (text)
         if checked:
             return checked (text)
@@ -270,23 +298,45 @@ def _fake_file_pipeline (monkeypatch, segments, checked = None):
 def _segments (*items):
     return [{"start": start, "end": end, "text": text, "confidence": 0.9, "uncertain": False} for start, end, text in items]
 
-def test_file_mode_transcribes_the_whole_video_before_checking (monkeypatch):
+def test_file_mode_shows_and_checks_each_line_while_the_rest_is_transcribed (monkeypatch):
     segments = _segments ((0.0, 2.0, "Water boils at 100 degrees Celsius."), (3.0, 5.0, "The capital of France is Paris."))
-    calls = _fake_file_pipeline (monkeypatch, segments)
+    holder = {}
+    def wait_for_first_claim ():
+        # the second segment is only decoded once the first line has been checked: the check must not wait for the whole video
+        deadline = time.time () + 5.0
+        while time.time () < deadline and not any (e ["type"] == "claim" for e in holder ["session"].events):
+            time.sleep (0.01)
+    calls = _fake_file_pipeline (monkeypatch, segments, between = wait_for_first_claim)
     session = live.LiveSession ("f1", "x.mp4", mode = "file")
+    holder ["session"] = session
     session.run ()
     kinds = [e ["type"] for e in session.events]
     assert "hearing" not in kinds                              # no live pause-by-pause rows in file mode
     transcripts = [e for e in session.events if e ["type"] == "transcript"]
     assert [e ["text"] for e in transcripts] == [item ["text"] for item in segments]
-    # every sentence is transcribed before the first check starts: the page gets the finished text at once
     first_claim = kinds.index ("claim")
     last_transcript = max (n for n, kind in enumerate (kinds) if kind == "transcript")
-    assert last_transcript < first_claim and kinds.count ("transcript") == 2
+    assert first_claim < last_transcript                       # the first verdict came before the last line was written
+    stages = [e.get ("stage") for e in session.events if e ["type"] == "status"]
+    assert stages.index ("first_line") < stages.index ("transcribed")
     assert calls == [item ["text"] for item in segments] and session.info () ["mode"] == "file"
-    progress = [e for e in session.events if e ["type"] == "progress"]
-    assert [e ["total"] for e in progress] == [2, 2] and session.events [-1] ["type"] == "done"
-    assert session.events [-1] ["utterances"] == 2
+    assert session.events [-1] ["type"] == "done" and session.events [-1] ["utterances"] == 2
+
+def test_segments_repeated_by_a_cpu_retry_are_not_shown_twice (monkeypatch):
+    segments = _segments ((0.0, 2.0, "Water boils at 100 degrees Celsius."), (3.0, 5.0, "The capital of France is Paris."))
+    calls = _fake_file_pipeline (monkeypatch, segments + segments)
+    session = live.LiveSession ("f3", "x.mp4", mode = "file")
+    session.run ()
+    assert [e ["text"] for e in session.events if e ["type"] == "transcript"] == [item ["text"] for item in segments]
+
+def test_rows_built_one_segment_at_a_time_match_the_whole_list ():
+    segments = _segments ((0.0, 5.0, "Antarctica holds about 70% of"), (5.0, 9.0, "the world's fresh water."), (9.0, 12.0, "It is cold."))
+    builder = live._RowBuilder ()
+    assert builder.add (segments [0]) == []                    # unfinished: waits for the rest of the sentence
+    first = builder.add (segments [1])                         # finished: shown at once, not when the next segment comes
+    assert [row ["text"] for row in first] == ["Antarctica holds about 70% of the world's fresh water."]
+    rest = builder.add (segments [2]) + builder.finish ()
+    assert [row ["text"] for row in first + rest] == [row ["text"] for row in live._sentence_rows (segments)]
 
 def test_a_segment_cut_mid_sentence_is_joined_to_the_next (monkeypatch):
     segments = _segments (
@@ -530,8 +580,13 @@ def test_a_missing_speech_model_is_reported_at_the_start (monkeypatch):
 
 # ------------------------------------------------------------------------------------------------ GPU or CPU for the speech model
 
-def test_auto_leaves_the_gpu_for_fact_checking (fake_whisper, monkeypatch):
+def test_auto_uses_the_gpu_when_cuda_is_available (fake_whisper, monkeypatch):
     monkeypatch.setattr (asr, "_cuda_available", lambda: True)
+    asr.get_model ()
+    name, kwargs = fake_whisper.calls [0]
+    assert kwargs ["device"] == "cuda" and kwargs ["compute_type"] == "int8_float16" and asr.describe () == "large-v3-turbo on the GPU"
+
+def test_auto_uses_the_cpu_without_cuda (fake_whisper):
     asr.get_model ()
     assert fake_whisper.calls [0] [1] ["device"] == "cpu" and asr.describe () == "large-v3-turbo on the CPU"
 
@@ -609,7 +664,9 @@ def test_the_speech_model_is_freed_even_when_the_session_fails (monkeypatch):
 # ------------------------------------------------------------------------------------------------ checking several utterances at once
 
 def _slow_checker (monkeypatch, seconds, record = None):
-    def slow (text):
+    def slow (text, **kwargs):
+        if kwargs.get ("on_english"):
+            kwargs ["on_english"] ("English of " + text)       # the real checker reports its translation first, before the slow lookup
         if record is not None:
             record.append (text)
         time.sleep (seconds)
@@ -653,7 +710,7 @@ def test_the_same_sentence_in_two_utterances_checked_at_once_is_checked_once (mo
 def test_a_failing_check_does_not_stop_the_others (monkeypatch):
     _fake_pipeline (monkeypatch, ["ایک", "دو", "تین"])
     monkeypatch.setenv ("FACTLENS_LIVE_CHECK_WORKERS", "3")
-    def sometimes (text):
+    def sometimes (text, **kwargs):
         if text == "دو":
             raise ValueError ("pipeline problem")
         return {"translation": "t", "language": "ur", "overall": "Supported", "claims": [{"status": "Fact", "claim": text, "verdict": "Supported"}]}
@@ -680,7 +737,7 @@ def test_a_check_starts_while_the_next_sentence_is_still_being_transcribed (monk
             # the first sentence's check must already be running: this is the overlap the streaming session promises
             assert checking.wait (2.0), "no check had started before the second sentence was transcribed"
         return {"text": "جملہ " + str (spoken ["count"]), "confidence": 0.9, "uncertain": False, "model": "fake", "language": "ur"}
-    def checker (text):
+    def checker (text, **kwargs):
         checking.set ()
         time.sleep (0.2)
         return {"translation": "t", "language": "ur", "overall": "Supported",
@@ -765,3 +822,385 @@ def test_at_most_six_wikipedia_requests_run_at_the_same_time (monkeypatch):
     [t.start () for t in threads]
     [t.join () for t in threads]
     assert 1 < peak [0] <= 6
+
+# ------------------------------------------------------------------------------------------------ repetition loops and noise
+
+class _Recording (_FakeModel):
+    # remembers the transcribe () arguments and returns the segments it is given
+    seen = []
+    segments = None
+    def transcribe (self, audio, **kwargs):
+        _Recording.seen.append (kwargs)
+        found = _Recording.segments if _Recording.segments is not None else [_Segment ("Paris is the capital of France.", -0.1)]
+        return found, SimpleNamespace (language = kwargs.get ("language") or "en")
+
+@pytest.fixture
+def recording (fake_whisper, monkeypatch):
+    import sys
+    sys.modules ["faster_whisper"].WhisperModel = _Recording
+    _Recording.seen, _Recording.segments = [], None
+    return _Recording
+
+def _loop_segment ():
+    return _Segment ("اور یہ " * 40, -0.3)
+
+def test_a_repetition_loop_compresses_far_better_than_speech ():
+    assert asr.compression_ratio ("اور یہ " * 40) > asr.COMPRESSION_RATIO_THRESHOLD
+    assert asr.compression_ratio ("Honey thousands of years old has been found in ancient Egyptian tombs.") < asr.COMPRESSION_RATIO_THRESHOLD
+
+def test_whisper_flags_are_used_when_present ():
+    assert asr.is_hallucination (SimpleNamespace (text = "short", compression_ratio = 3.1, no_speech_prob = 0.0, avg_logprob = -0.1))
+    assert asr.is_hallucination (SimpleNamespace (text = "music", compression_ratio = 1.0, no_speech_prob = 0.9, avg_logprob = -1.5))
+    assert not asr.is_hallucination (SimpleNamespace (text = "quiet but sure", compression_ratio = 1.0, no_speech_prob = 0.9, avg_logprob = -0.2))
+    assert not asr.is_hallucination (SimpleNamespace (text = "speech", compression_ratio = 1.2, no_speech_prob = 0.1, avg_logprob = -0.3))
+
+def test_both_passes_retry_with_higher_temperatures (recording):
+    asr.transcribe (np.zeros (SR, dtype = np.float32), language = "en")
+    asr.transcribe_segments (np.zeros (SR, dtype = np.float32), language = "en")
+    for kwargs in recording.seen:
+        assert kwargs ["temperature"] == asr.TEMPERATURES and len (asr.TEMPERATURES) > 1
+        assert kwargs ["compression_ratio_threshold"] == 2.4 and kwargs ["log_prob_threshold"] == -1.0 and kwargs ["no_speech_threshold"] == 0.6
+
+def test_the_whole_video_pass_does_not_carry_text_forward (recording):
+    asr.transcribe_segments (np.zeros (SR, dtype = np.float32), language = "ur")
+    assert recording.seen [0] ["condition_on_previous_text"] is False
+
+def test_a_looping_segment_is_dropped_from_an_utterance (recording):
+    recording.segments = [_Segment ("Paris is the capital of France.", -0.1), _loop_segment ()]
+    heard = asr.transcribe (np.zeros (SR, dtype = np.float32), language = "en")
+    assert heard ["text"] == "Paris is the capital of France." and heard ["dropped"] == 1
+
+def test_an_utterance_that_is_only_a_loop_comes_back_empty (recording):
+    recording.segments = [_loop_segment ()]
+    heard = asr.transcribe (np.zeros (SR, dtype = np.float32), language = "ur")
+    assert heard ["text"] == "" and heard ["dropped"] == 1
+
+def test_a_looping_segment_is_dropped_from_the_whole_video (recording):
+    good = _Segment ("Paris is the capital of France.", -0.1)
+    good.start, good.end = 0.0, 2.0
+    loop = _loop_segment ()
+    loop.start, loop.end = 2.0, 8.0
+    recording.segments = [good, loop]
+    heard = asr.transcribe_segments (np.zeros (SR, dtype = np.float32), language = "en")
+    assert [item ["text"] for item in heard ["segments"]] == ["Paris is the capital of France."] and heard ["dropped"] == 1
+
+# ------------------------------------------------------------------------------------------------ sentence rows stay short
+
+def test_unpunctuated_urdu_segments_are_not_merged_into_long_rows ():
+    rows = live._sentence_rows (_segments (
+        (0.0, 5.0, "شہد کبھی خراب نہیں ہوتا"),
+        (5.0, 10.0, "قدیم مصری قبروں میں ہزاروں سال پرانا شہد ملا ہے"),
+        (10.0, 15.0, "درخت ایک دوسرے سے بات کرتے ہیں"),
+        (15.0, 20.0, "قطب شمالی پر وقت کا کوئی تصور نہیں"),
+    ))
+    assert all (row ["t1"] - row ["t0"] <= live._ROW_MAX_SECONDS for row in rows)
+    assert len (rows) >= 2
+
+# ------------------------------------------------------------------------------------------------ Urdu is translated before it is checked
+
+def _checker_spies (monkeypatch, translate = None):
+    seen = {"retrieve": [], "verify": [], "translate": [], "units": [], "translated": []}
+    def fake_translate (text):
+        from app.llm_profile import current
+        seen ["translate"].append ((text, current ()))
+        return translate (text) if translate else "Honey never spoils."
+    class Passage:
+        text = "Honey does not spoil."
+        source = "FEVER"
+    def fake_retrieve (query, top_k = 2, **kwargs):
+        seen ["retrieve"].append ((query, top_k))
+        return [Passage (), Passage ()]
+    def fake_verify (claim, passage):
+        seen ["verify"].append (claim)
+        return SimpleNamespace (verdict = "Supported", confidence = 90, evidence_text = passage.text, evidence_source = "FEVER", reason = "ok")
+    def fake_units (text):
+        seen ["units"].append (text)
+        return [{"text": text, "status": "Fact", "reason": None}]
+    monkeypatch.delenv ("FACTLENS_LIVE_FULL_PIPELINE", raising = False)
+    monkeypatch.delenv ("FACTLENS_LIVE_TRANSLATE", raising = False)
+    monkeypatch.setattr ("app.translation.translator.translate_ur_to_en", fake_translate)
+    monkeypatch.setattr ("app.retrieval.searcher.retrieve", fake_retrieve)
+    monkeypatch.setattr ("app.retrieval.searcher.retrieve_translated", lambda query, top_k = 2, **kwargs: seen ["translated"].append ((query, top_k)) or [])
+    monkeypatch.setattr ("app.verification.verifier.verify_claim", fake_verify)
+    monkeypatch.setattr (live, "_claim_units", fake_units)
+    monkeypatch.setenv ("FACTLENS_LIVE_COREF", "0")
+    return seen
+
+def test_urdu_is_translated_with_the_live_key_before_it_is_checked (monkeypatch):
+    seen = _checker_spies (monkeypatch)
+    checked = live.check_text ("شہد کبھی خراب نہیں ہوتا")
+    assert seen ["translate"] == [("شہد کبھی خراب نہیں ہوتا", "live")]
+    assert seen ["units"] == ["Honey never spoils."] and seen ["verify"] == ["Honey never spoils."]
+    assert checked ["translation"] == "Honey never spoils." and checked ["language"] == "ur"
+    assert checked ["claims"] [0] ["verdict"] == "Supported"
+
+def test_urdu_that_cannot_be_translated_is_not_judged (monkeypatch):
+    seen = _checker_spies (monkeypatch, translate = lambda text: text)        # every engine failed: the Urdu comes back
+    checked = live.check_text ("شہد کبھی خراب نہیں ہوتا")
+    assert seen ["verify"] == [] and seen ["retrieve"] == []
+    assert checked ["claims"] [0] ["status"] == "Untranslated" and checked ["claims"] [0] ["verdict"] is None
+    assert checked ["overall"] == "Not Applicable"
+
+def test_the_translation_can_be_switched_off (monkeypatch):
+    seen = _checker_spies (monkeypatch)
+    monkeypatch.setenv ("FACTLENS_LIVE_TRANSLATE", "0")
+    checked = live.check_text ("شہد کبھی خراب نہیں ہوتا")
+    assert seen ["translate"] == [] and checked ["claims"] [0] ["status"] == "Untranslated"
+
+def test_english_is_not_translated (monkeypatch):
+    seen = _checker_spies (monkeypatch)
+    checked = live.check_text ("Honey never spoils.")
+    assert seen ["translate"] == [] and checked ["translation"] is None and checked ["language"] == "en"
+
+def test_each_claim_is_judged_against_the_best_passage_only (monkeypatch):
+    seen = _checker_spies (monkeypatch)
+    live.check_text ("Honey never spoils.")
+    assert seen ["retrieve"] == [("Honey never spoils.", 1)] and seen ["verify"] == ["Honey never spoils."]
+
+# ------------------------------------------------------------------------------------------------ coreference over the earlier lines
+
+def _coref_spy (monkeypatch, replacement = None):
+    # a stand-in coreference resolver: records what it was given, returns the text with "They" replaced
+    seen = []
+    def resolve (text):
+        seen.append (text)
+        resolved = text.replace ("They ", replacement + " ") if replacement else text
+        return SimpleNamespace (resolved_text = resolved, clusters = [])
+    monkeypatch.setattr ("app.coreference.resolver.resolve", resolve)
+    monkeypatch.delenv ("FACTLENS_LIVE_COREF", raising = False)
+    return seen
+
+def test_a_line_is_resolved_against_the_lines_spoken_before_it (monkeypatch):
+    seen = _coref_spy (monkeypatch, "The North Pole")
+    resolved = live._resolve_with_context ("They stay dark for six months.", "The North Pole has no time zone.")
+    assert seen == ["The North Pole has no time zone. They stay dark for six months."]
+    assert resolved == "The North Pole stay dark for six months."          # only this line's sentence is kept
+
+def test_a_line_without_context_is_resolved_on_its_own (monkeypatch):
+    seen = _coref_spy (monkeypatch)
+    assert live._resolve_with_context ("Honey never spoils.", "") == "Honey never spoils." and seen == ["Honey never spoils."]
+
+def test_coreference_can_be_switched_off_and_never_breaks_a_check (monkeypatch):
+    seen = _coref_spy (monkeypatch)
+    monkeypatch.setenv ("FACTLENS_LIVE_COREF", "0")
+    assert live._resolve_with_context ("They stay.", "The pole is cold.") == "They stay." and seen == []
+    monkeypatch.delenv ("FACTLENS_LIVE_COREF")
+    monkeypatch.setattr ("app.coreference.resolver.resolve", lambda text: (_ for _ in ()).throw (RuntimeError ("model")))
+    assert live._resolve_with_context ("They stay.", "The pole is cold.") == "They stay."
+
+def test_the_resolved_line_is_what_gets_split_into_claims_and_looked_up (monkeypatch):
+    seen = _checker_spies (monkeypatch)
+    monkeypatch.delenv ("FACTLENS_LIVE_COREF")
+    monkeypatch.setattr (live, "_resolve_with_context", lambda english, context: "RESOLVED " + english + " | " + context)
+    live.check_text ("Honey never spoils.", context = "Earlier line.")
+    assert seen ["units"] == ["RESOLVED Honey never spoils. | Earlier line."]
+
+# ------------------------------------------------------------------------------------------------ the lookup
+
+def test_a_claim_the_english_corpus_cannot_decide_is_looked_up_in_the_urdu_corpus (monkeypatch):
+    seen = _checker_spies (monkeypatch)
+    class Passage:
+        text = "Honey does not spoil."
+        source = "FEVER"
+    verdicts = iter (["Not Enough Evidence", "Supported"])
+    monkeypatch.setattr ("app.retrieval.searcher.retrieve_translated", lambda query, top_k = 2, **kwargs: seen ["translated"].append ((query, top_k)) or [Passage ()])
+    monkeypatch.setattr ("app.verification.verifier.verify_claim", lambda claim, passage: SimpleNamespace (
+        verdict = next (verdicts), confidence = 80, evidence_text = "e", evidence_source = "Urdu corpus", reason = "r"))
+    checked = live.check_text ("Honey never spoils.")
+    assert seen ["translated"] == [("Honey never spoils.", 1)] and checked ["claims"] [0] ["verdict"] == "Supported"
+
+def test_evidence_that_is_not_about_the_claim_cannot_decide_it_in_any_language (monkeypatch):
+    # the text checker's relevance check, applied to every claim of a video (English too): an unrelated passage cannot decide it
+    _checker_spies (monkeypatch)
+    gated = []
+    def gate (result, claim, passage_text, urdu):
+        gated.append (urdu)
+        return SimpleNamespace (**{**vars (result), "verdict": "Not Enough Evidence"})
+    monkeypatch.setattr (api_main, "_urdu_relevance_gate", gate)
+    english = live.check_text ("Honey never spoils.")
+    urdu = live.check_text ("شہد کبھی خراب نہیں ہوتا")
+    assert english ["claims"] [0] ["verdict"] == "Not Enough Evidence" and urdu ["claims"] [0] ["verdict"] == "Not Enough Evidence"
+    assert gated and all (gated)
+
+# ------------------------------------------------------------------------------------------------ whole sentences, not audio lines
+
+SOLAR = [
+    "4.6 billion years ago, there was no sun, no earth, just a cloud, a vast cloud of gas and dust",
+    "drifting in the dark, until something shook it, maybe a nearby star exploding. The shockwave",
+    "squeezed the cloud and it began to collapse.",
+]
+
+def _recording_checker (monkeypatch):
+    seen = []
+    def checker (text, context = "", urdu = None, **kwargs):
+        seen.append ((text, context))
+        return {"translation": None, "language": "en", "overall": "Supported",
+                "claims": [{"status": "Fact", "claim": text, "verdict": "Supported"}]}
+    monkeypatch.setattr (live, "check_text", checker)
+    return seen
+
+def test_a_sentence_cut_across_lines_is_checked_once_and_whole (monkeypatch):
+    # the case from the screenshots: Whisper's lines start and end inside sentences
+    _fake_pipeline (monkeypatch, SOLAR)
+    seen = _recording_checker (monkeypatch)
+    session = live.LiveSession ("s1", "x.mp4")
+    session.run ()
+    texts = [text for text, _context in seen]
+    assert texts == [
+        "4.6 billion years ago, there was no sun, no earth, just a cloud, a vast cloud of gas and dust drifting in the dark, until something shook it, maybe a nearby star exploding.",
+        "The shockwave squeezed the cloud and it began to collapse.",
+    ]
+    # nothing of the first line is checked again with the second
+    assert seen [1] [1] == texts [0]
+    assembled = {e ["index"]: e for e in session.events if e ["type"] == "assembled"}
+    assert assembled [0] ["carried"] is True and assembled [0] ["sentences"] == []
+    claims = [(e ["index"], e ["claim"]) for e in session.events if e ["type"] == "claim"]
+    assert [index for index, _claim in claims] == [1, 2]              # each sentence shows on the line that finishes it
+
+def test_the_unfinished_sentence_at_the_end_is_still_checked (monkeypatch):
+    _fake_pipeline (monkeypatch, ["Water boils at", "100 degrees Celsius at sea level and"], ranges = [(0.0, 2.0), (3.0, 5.0)])
+    seen = _recording_checker (monkeypatch)
+    session = live.LiveSession ("s2", "x.mp4")
+    session.run ()
+    assert [text for text, _context in seen] == ["Water boils at 100 degrees Celsius at sea level and"]
+    claims = [e for e in session.events if e ["type"] == "claim"]
+    assert [e ["index"] for e in claims] == [1] and session.events [-1] ["type"] == "done"
+
+def test_the_coreference_context_is_the_sentences_before (monkeypatch):
+    _fake_pipeline (monkeypatch, ["The North Pole has no time zone.", "Its day lasts six months.", "Its night lasts six months too."])
+    seen = _recording_checker (monkeypatch)
+    live.LiveSession ("s3", "x.mp4").run ()
+    assert seen [0] [1] == "" and seen [1] [1] == "The North Pole has no time zone."
+    assert seen [2] [1] == "The North Pole has no time zone. Its day lasts six months."
+
+def test_an_untranslatable_line_is_reported_and_does_not_block_the_rest (monkeypatch):
+    _fake_pipeline (monkeypatch, ["ایک", "The sun is a star."], ranges = [(0.0, 2.0), (3.0, 5.0)])
+    monkeypatch.setattr (live, "translate_line", lambda text: (None, None) if text == "ایک" else (text, None))
+    seen = _recording_checker (monkeypatch)
+    session = live.LiveSession ("s4", "x.mp4")
+    session.run ()
+    claims = [(e ["index"], e ["status"]) for e in session.events if e ["type"] == "claim"]
+    assert claims == [(0, "Untranslated"), (1, "Fact")] and [text for text, _ in seen] == ["The sun is a star."]
+
+def test_translated_urdu_is_checked_as_urdu_speech (monkeypatch):
+    _fake_pipeline (monkeypatch, ["شہد کبھی خراب نہیں ہوتا"], ranges = [(0.0, 2.0)])
+    monkeypatch.setattr (live, "translate_line", lambda text: ("Honey never spoils.", "Honey never spoils."))
+    urdu_flags = []
+    monkeypatch.setattr (live, "check_text", lambda text, context = "", urdu = None, **kwargs: urdu_flags.append ((text, urdu)) or
+                         {"translation": None, "language": "ur", "overall": "Supported", "claims": [{"status": "Fact", "claim": text, "verdict": "Supported"}]})
+    session = live.LiveSession ("s5", "x.mp4")
+    session.run ()
+    assert urdu_flags == [("Honey never spoils.", True)]
+    claim = [e for e in session.events if e ["type"] == "claim"] [0]
+    assert claim ["translation"] == "Honey never spoils." and claim ["text"] == "شہد کبھی خراب نہیں ہوتا"
+
+def test_a_pronoun_replaced_by_a_long_phrase_is_left_alone (monkeypatch):
+    monkeypatch.delenv ("FACTLENS_LIVE_COREF", raising = False)
+    long_phrase = "a cloud, a vast cloud of gas and dust drifting in the dark"
+    monkeypatch.setattr ("app.coreference.resolver.resolve", lambda text: SimpleNamespace (
+        resolved_text = text.replace ("it began", long_phrase + " began").replace ("They orbit", "The planets orbit"), clusters = []))
+    assert live._resolve_with_context ("The shockwave squeezed it and it began to collapse.", "There was a cloud.") ==         "The shockwave squeezed it and it began to collapse."
+    assert live._resolve_with_context ("They orbit the sun.", "The planets formed.") == "The planets orbit the sun."
+
+def test_punctuated_lines_are_joined_over_a_longer_stretch_than_urdu (monkeypatch):
+    english = live._sentence_rows (_segments ((0.0, 9.0, "4.6 billion years ago there was just a cloud of gas and dust"),
+                                              (9.0, 17.0, "drifting in the dark.")))
+    urdu = live._sentence_rows (_segments ((0.0, 9.0, "شہد کبھی خراب نہیں ہوتا"), (9.0, 17.0, "قدیم مصری قبروں میں شہد ملا ہے")))
+    assert len (english) == 1 and len (urdu) == 2
+
+# ------------------------------------------------------------------------------------------------ fragments and the video's topic
+
+def test_pieces_of_sentences_are_not_checked ():
+    for piece in ("No earth.", "Just a cloud.", "Until something shook a cloud.", "Maybe a nearby star exploding."):
+        assert live._is_fragment (piece), piece
+    for statement in ("4.6 billion years ago there was no sun.", "It took tens of millions of years.", "Honey never spoils.",
+                      "The shockwave squeezed the cloud and it began to collapse."):
+        assert not live._is_fragment (statement), statement
+
+def test_a_fragment_claim_is_reported_but_never_looked_up (monkeypatch):
+    seen = _checker_spies (monkeypatch)
+    checked = live.check_text ("Maybe a nearby star exploding.")
+    assert seen ["retrieve"] == [] and checked ["claims"] [0] ["status"] == "Non-Checkable"
+
+def test_the_topic_comes_from_the_file_name_and_the_words_said_most ():
+    from app.live import topic_wiki
+    said = ["A vast cloud of gas and dust drifted.", "The shockwave squeezed the cloud.", "The sun ignited.", "The sun grew."]
+    assert topic_wiki.topic_words ("How the Solar System Was Born.mp4", said) == "Solar System cloud sun"
+    assert topic_wiki.topic_words ("Video Project 5.mp4", ["Honey never spoils.", "Honey was found in tombs."]) == "honey"
+    assert topic_wiki.topic_words ("final_copy.mp4", ["The sun rose."]) == ""
+
+def test_wikipedia_is_searched_with_the_topic_as_well_as_the_claim (monkeypatch):
+    from app.live import topic_wiki
+    searched = []
+    monkeypatch.setattr (topic_wiki.wikipedia, "fetch_wikipedia_passages", lambda claim: searched.append (("claim", claim)) or
+                         [{"id": "a1", "title": "Album", "source": "Wikipedia: Album", "text": "Album: An album."}])
+    monkeypatch.setattr (topic_wiki.wikipedia, "search_titles", lambda query, limit = 3: searched.append (("topic", query)) or ["Formation and evolution of the Solar System"])
+    monkeypatch.setattr (topic_wiki.wikipedia, "fetch_intros", lambda titles: [(7, titles [0], "The Solar System formed 4.6 billion years ago from a collapsing cloud.")])
+    monkeypatch.setattr (topic_wiki, "_TOPIC_RECORDS", {})
+    records = topic_wiki.records_for ("It took tens of millions of years.", "Solar System cloud")
+    assert ("claim", "It took tens of millions of years.") in searched
+    assert [query for kind, query in searched if kind == "topic"] [-1] == "Solar System cloud"
+    assert {record ["title"] for record in records} == {"Album", "Formation and evolution of the Solar System"}
+
+def test_no_topic_means_only_the_claims_own_search (monkeypatch):
+    from app.live import topic_wiki
+    assert topic_wiki._queries ("It took tens of millions of years.", "") == []
+
+def test_the_session_passes_the_topic_of_the_video_so_far (monkeypatch):
+    _fake_pipeline (monkeypatch, ["The sun is a star.", "The sun formed from a cloud."], ranges = [(0.0, 2.0), (3.0, 5.0)])
+    topics = []
+    monkeypatch.setattr (live, "check_text", lambda text, context = "", urdu = None, topic = "": topics.append (topic) or
+                         {"translation": None, "language": "en", "overall": "Supported", "claims": [{"status": "Fact", "claim": text, "verdict": "Supported"}]})
+    live.LiveSession ("t1", "x.mp4", "How the Solar System Was Born.mp4").run ()
+    assert topics [0].startswith ("Solar System") and "sun" in topics [1]
+
+def test_the_topic_can_be_switched_off (monkeypatch):
+    monkeypatch.setenv ("FACTLENS_LIVE_TOPIC", "0")
+    assert live.LiveSession ("t2", "x.mp4", "How the Solar System Was Born.mp4")._topic (["The sun rose."]) == ""
+
+
+# ------------------------------------------------------------------------------------------------ one claim-model call per line
+
+def test_line_claims_replace_the_rule_based_split (monkeypatch):
+    calls = []
+    def fake (text, context = ""):
+        calls.append ((text, context))
+        return ["The formation of the planets took tens of millions of years."]
+    monkeypatch.setattr ("app.live.line_claims.standalone_claims", fake)
+    monkeypatch.setattr (live, "_claim_units", lambda text: pytest.fail ("the rule-based splitter is not needed"))
+    monkeypatch.setattr (live, "_is_fragment", lambda sentence: False)
+    seen = []
+    monkeypatch.setattr (live, "_look_up", lambda sentence, *args, **kwargs: (seen.append (sentence), (None, False)) [1])
+    result = live.check_text ("It took tens of millions of years.", context = "The planets formed from the leftovers.")
+    assert calls == [("It took tens of millions of years.", "The planets formed from the leftovers.")]
+    assert seen == ["The formation of the planets took tens of millions of years."]
+    assert [claim ["claim"] for claim in result ["claims"]] == seen
+
+def test_line_with_no_claim_is_shown_as_not_checkable (monkeypatch):
+    monkeypatch.setattr ("app.live.line_claims.standalone_claims", lambda text, context = "": [])
+    monkeypatch.setattr (live, "_look_up", lambda *args, **kwargs: pytest.fail ("nothing to look up"))
+    result = live.check_text ("So, let's take a closer look.")
+    assert [claim ["status"] for claim in result ["claims"]] == ["Non-Checkable"]
+
+def test_failed_line_claims_fall_back_to_the_splitter (monkeypatch):
+    used = []
+    monkeypatch.setattr (live, "_claim_units", lambda text: (used.append (text), [{"text": text, "status": "Opinion", "reason": "x"}]) [1])
+    live.check_text ("I love this video.")
+    assert used == ["I love this video."]
+
+def test_line_claims_prompt_and_switch (monkeypatch):
+    from app.live import line_claims
+    messages = line_claims.build_messages ("It took centuries.", "The wall is long.")
+    assert messages [-1] ["content"] == "Context: The wall is long." + chr (10) + "Current: It took centuries."
+    monkeypatch.setenv ("FACTLENS_LIVE_LINE_CLAIMS", "0")
+    assert line_claims.is_enabled () is False
+
+def test_the_whole_video_pass_hands_over_each_kept_segment (recording):
+    good = _Segment ("Paris is the capital of France.", -0.1)
+    good.start, good.end = 0.0, 2.0
+    loop = _loop_segment ()
+    loop.start, loop.end = 2.0, 8.0
+    recording.segments = [good, loop]
+    seen, languages = [], []
+    asr.transcribe_segments (np.zeros (SR, dtype = np.float32), language = "en", on_segment = seen.append, on_language = languages.append)
+    assert [item ["text"] for item in seen] == ["Paris is the capital of France."] and languages == ["en"]

@@ -31,6 +31,8 @@ function writtenSoFar(text, t0, t1, playhead, sync) {
   return text.slice(0, count);
 }
 
+const statusLabel = (status) => (status === "Opinion" ? "Opinion · not checked" : status === "Untranslated" ? "Could not translate · not checked" : "Not a factual claim");
+
 const clock = (seconds) => {
   const s = Math.max(0, Math.floor(seconds || 0));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -40,7 +42,7 @@ function Chip({ verdict, verdictUr, status }) {
   if (status && status !== "Fact") {
     return (
       <span className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold" style={{ color: C.inkFaint, backgroundColor: C.paperSoft, fontFamily: BODY }}>
-        {status === "Opinion" ? "Opinion · not checked" : "Not a factual claim"}
+        {statusLabel(status)}
       </span>
     );
   }
@@ -143,6 +145,8 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
   const [lines, setLines] = useState({});
   const [pending, setPending] = useState({});
   const [claims, setClaims] = useState({});
+  // per line: which whole sentences the backend checked with it; carried = it ends inside a sentence finished by the next line
+  const [assembled, setAssembled] = useState({});
   const [progress, setProgress] = useState(null);
   const [problems, setProblems] = useState([]);
   const [playhead, setPlayhead] = useState(0);
@@ -166,6 +170,11 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
   const videoRef = useRef(null);
   const sourceRef = useRef(null);
   const sessionRef = useRef(null);
+  // uploaded video (file mode): it starts playing as soon as the first sentence is transcribed, and the rest is transcribed
+  // and checked while it plays
+  const playbackStarted = useRef(false);
+  // file mode: true while the backend is still transcribing, so the video waits at a sentence that is not written yet
+  const transcribing = useRef(false);
   const listRef = useRef(null);
   const rowRefs = useRef({});
   const paceVideoRef = useRef(paceVideo);
@@ -198,7 +207,7 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
 
   const resumeIfCaughtUp = useCallback(() => {
     const video = videoRef.current;
-    if (!video || phaseRef.current !== "running" || !paceVideoRef.current || !heldForPipeline.current) return;
+    if (!video || phaseRef.current !== "running" || !heldForPipeline.current) return;
     if (video.paused && video.currentTime <= pipelineTime + 0.35) {
       heldForPipeline.current = false;
       setWaitingOnPipeline(false);
@@ -232,7 +241,7 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
         return;
       }
     }
-    if (phaseRef.current !== "running" || !paceVideoRef.current) return;
+    if (phaseRef.current !== "running" || !(paceVideoRef.current || transcribing.current)) return;
     // Stay with the last transcribed sentence so text and speech stay side by side.
     if (now > pipelineTimeRef.current + 0.35 && !video.paused) {
       video.pause();
@@ -251,15 +260,41 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
     setBookmarks([]);
     setBookmarkContext(null);
     setVideoUrl((previous) => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(chosen); });
-    setPhase("idle"); setMessage(""); setLines({}); setPending({}); setClaims({}); setProgress(null); setProblems([]);
+    setPhase("idle"); setMessage(""); setLines({}); setPending({}); setClaims({}); setAssembled({}); setProgress(null); setProblems([]);
     setDetectedLanguage(null); setWaitingOnPipeline(false);
   };
 
   const listen = (sessionId, batch) => {
     const source = new EventSource(`${API_BASE}/api/live/sessions/${sessionId}/events`);
     sourceRef.current = source;
+    playbackStarted.current = !batch;
+    transcribing.current = batch;
+    const resumeHeld = () => {
+      if (heldForPipeline.current && videoRef.current) {
+        heldForPipeline.current = false;
+        setWaitingOnPipeline(false);
+        videoRef.current.play().catch(() => {});
+      }
+    };
+    const playAlongside = () => {
+      // the first sentence is transcribed: play the video and write each sentence, with its verdict, as it is spoken
+      if (playbackStarted.current) return;
+      playbackStarted.current = true;
+      setSyncWithVideo(true);
+      setMessage("Playing. Each sentence and its fact check appear as it is spoken; verdicts still being checked show as Checking…");
+      if (videoRef.current) {
+        videoRef.current.currentTime = 0;
+        videoRef.current.play().catch(() => {});
+      }
+    };
     const on = (type, handler) => source.addEventListener(type, (e) => handler(JSON.parse(e.data)));
     on("status", (e) => {
+      if (batch && e.stage === "first_line") playAlongside();
+      if (batch && e.stage === "transcribed") {
+        // nothing more to wait for: a video that ends in music or silence plays to its end
+        transcribing.current = false;
+        resumeHeld();
+      }
       if (e.stage === "checking") setCheckMessage(e.message || "");
       else if (e.stage === "language" && e.language) {
         setDetectedLanguage(e.language);
@@ -273,17 +308,15 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
       if (e.language) setDetectedLanguage(e.language);
       pipelineTimeRef.current = Math.max(pipelineTimeRef.current, Number(e.t1 ?? e.t0) || 0);
       setLines((previous) => ({ ...previous, [e.index]: e }));
-      if (heldForPipeline.current && videoRef.current && paceVideoRef.current) {
-        heldForPipeline.current = false;
-        setWaitingOnPipeline(false);
-        videoRef.current.play().catch(() => {});
-      }
+      if (batch) playAlongside();
+      if (paceVideoRef.current || transcribing.current) resumeHeld();
       setPending((previous) => {
         const next = { ...previous };
         delete next[e.index];
         return next;
       });
     });
+    on("assembled", (e) => setAssembled((previous) => ({ ...previous, [e.index]: e })));
     on("claim", (e) => setClaims((previous) => ({ ...previous, [e.index]: [...(previous[e.index] || []), e] })));
     on("progress", (e) => setProgress((previous) => ({
       ...e,
@@ -291,13 +324,15 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
       seconds_processed: Math.max(previous?.seconds_processed || 0, e.seconds_processed),
     })));
     on("done", () => {
+      transcribing.current = false;
       setPhase("done");
-      setMessage(batch ? "Finished. The whole video was processed. Play it to review each sentence and its verdict." : "Finished. Every spoken sentence has been checked.");
+      setMessage("Finished. Every spoken sentence has been checked.");
       setCheckMessage("");
       setPending({});
       setWaitingOnPipeline(false);
       source.close();
       if (!batch) videoRef.current?.play?.().catch(() => {});
+      else if (!playbackStarted.current) playAlongside();
     });
     source.addEventListener("error", (e) => {
       if (e.data) {
@@ -322,7 +357,7 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
   const start = async () => {
     if (!file) return;
     setPhase("uploading"); setMessage("Sending the video to the local server…"); setCheckMessage(""); startedAt.current = Date.now(); setElapsed(0);
-    setLines({}); setPending({}); setClaims({}); setProgress(null); setProblems([]); setDetectedLanguage(null); setWaitingOnPipeline(false);
+    setLines({}); setPending({}); setClaims({}); setAssembled({}); setProgress(null); setProblems([]); setDetectedLanguage(null); setWaitingOnPipeline(false);
     pausedRefutedMoments.current.clear();
     await release();
     try {
@@ -350,7 +385,7 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
       setSyncWithVideo(!batch);
       sessionRef.current = info.session_id;
       setPhase("running");
-      setMessage(batch ? "Processing the whole video in the backend. The transcript and verdicts appear together when it is ready." : "Playing. Each line is written as it is spoken.");
+      setMessage(batch ? "Transcribing the video. It starts playing, with each sentence and its fact check, as soon as the first sentence is written." : "Playing. Each line is written as it is spoken.");
       listen(info.session_id, batch);
       if (videoRef.current) {
         videoRef.current.currentTime = 0;
@@ -387,7 +422,23 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
     return found;
   }, [rows, playhead]);
   const activeLine = rows.find((row) => row.index === currentIndex);
-  const activeClaim = (claims[currentIndex] || []).find((claim) => claim.status === "Fact") || (claims[currentIndex] || [])[0];
+  const activeClaims = useMemo(() => claims[currentIndex] || [], [claims, currentIndex]);
+  // a row can hold two or three spoken sentences: its claims come in spoken order, so step through them as the row plays
+  const activeClaim = useMemo(() => {
+    if (!activeLine || !activeClaims.length) return undefined;
+    const start = Number(activeLine.t0) || 0;
+    const span = Math.max((Number(activeLine.t1) || start) - start, 0.1);
+    const part = Math.min(activeClaims.length - 1, Math.floor(Math.max(0, (playhead - start) / span) * activeClaims.length));
+    return activeClaims[Math.max(0, part)];
+  }, [activeLine, activeClaims, playhead]);
+  // a line with no claims of its own: its sentence goes on into the next line, or it had nothing to check
+  const lineWaitLabel = (index) => {
+    const done = assembled[index];
+    if (!done || (claims[index] || []).length || done.sentences?.length) return "";
+    return done.carried ? "Sentence continues on the next line" : "No claim to check in this line";
+  };
+  const activeWaitLabel = currentIndex >= 0 ? lineWaitLabel(currentIndex) : "";
+  const activeSpoken = activeLine?.ready ? writtenSoFar(activeLine.text, activeLine.t0, activeLine.t1, playhead, syncWithVideo) : "";
   const verdictMarkers = useMemo(() => rows.flatMap((row) => {
     if (!row.ready) return [];
     const rowClaims = claims[row.index] || [];
@@ -696,17 +747,23 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
                       {langBadge === "en" ? "EN" : langBadge === "ur" ? "UR" : String(langBadge).toUpperCase()}
                     </div>
                   )}
-                  {activeClaim && (
-                    <div key={`${currentIndex}-${activeClaim.verdict}`} className="fl-live-verdict-overlay" aria-live="polite">
+                  {activeLine?.ready && activeSpoken && (
+                    <div key={`${currentIndex}-${activeClaim?.verdict || "checking"}`} className="fl-live-verdict-overlay" aria-live="polite">
                       <span className="fl-live-verdict-beam" aria-hidden="true" />
-                      <div className="fl-live-verdict-top"><span className="fl-case-live-dot" /><b>{activeClaim.status === "Fact" ? "LIVE CLAIM REVIEW" : "NOT FACT CHECKED"}</b><span>{clock(activeLine?.t0)} · {String(currentIndex + 1).padStart(2, "0")}</span></div>
-                      <p dir="auto">{activeClaim.claim}</p>
+                      <div className="fl-live-verdict-top"><span className="fl-case-live-dot" /><b>{!activeClaim ? (activeWaitLabel ? "SENTENCE CONTINUES" : "CHECKING") : activeClaim.status === "Fact" ? "LIVE CLAIM REVIEW" : "NOT FACT CHECKED"}</b><span>{clock(activeLine.t0)} · {String(currentIndex + 1).padStart(2, "0")}</span></div>
+                      <p dir="auto" style={{ opacity: 0.8, fontSize: "0.85em" }}>{activeSpoken}</p>
+                      {activeClaim && activeClaim.claim !== activeLine.text && <p dir="auto">{activeClaim.claim}</p>}
                       <div className="fl-live-verdict-bottom">
-                        <span style={{ color: activeClaim.status === "Fact" ? (VERDICT[activeClaim.verdict] || VERDICT["Not Enough Evidence"]).color : C.inkSoft, backgroundColor: activeClaim.status === "Fact" ? (VERDICT[activeClaim.verdict] || VERDICT["Not Enough Evidence"]).bg : C.paperSoft }}>
-                          {activeClaim.verdict || (activeClaim.status === "Opinion" ? "Opinion · not checked" : "Not a factual claim")}
-                        </span>
-                        {activeClaim.status === "Fact" && activeClaim.confidence != null && <small>{activeClaim.confidence}% model confidence</small>}
-                        {activeClaim.status === "Fact" && activeClaim.evidence && <small className="fl-live-overlay-source">Evidence found</small>}
+                        {activeClaim ? (
+                          <span style={{ color: activeClaim.status === "Fact" ? (VERDICT[activeClaim.verdict] || VERDICT["Not Enough Evidence"]).color : C.inkSoft, backgroundColor: activeClaim.status === "Fact" ? (VERDICT[activeClaim.verdict] || VERDICT["Not Enough Evidence"]).bg : C.paperSoft }}>
+                            {activeClaim.verdict || statusLabel(activeClaim.status)}
+                          </span>
+                        ) : (
+                          <span style={{ color: C.inkSoft, backgroundColor: C.paperSoft }}>{activeWaitLabel || "Checking…"}</span>
+                        )}
+                        {activeClaim?.status === "Fact" && activeClaim.confidence != null && <small>{activeClaim.confidence}% model confidence</small>}
+                        {activeClaim?.status === "Fact" && activeClaim.evidence && <small className="fl-live-overlay-source">Evidence found</small>}
+                        {activeClaims.length > 1 && <small>claim {activeClaims.indexOf(activeClaim) + 1} of {activeClaims.length} in this line</small>}
                       </div>
                     </div>
                   )}
@@ -912,7 +969,7 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
                         {ready ? (
                           <>
                             <div className="text-base leading-relaxed" dir={rtl ? "rtl" : "ltr"} style={{ color: C.ink }}>
-                              {shown || (stillWriting ? "" : "(no speech recognised)")}
+                              {shown || (stillWriting ? "" : row.dropped ? "(music or unclear audio, skipped)" : "(no speech recognised)")}
                               {stillWriting && <span className="fl-blink" style={{ color: C.brand }}> ▍</span>}
                             </div>
                             {lineDone && row.uncertain && <div className="text-xs mt-1" style={{ color: C.warn }}>Uncertain transcript. Names or numbers may be wrong.</div>}
@@ -931,7 +988,10 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
                     </div>
                     <div className="mt-2 space-y-1.5">
                       {lineDone && rowClaims.map((claim, position) => <ClaimRow key={position} claim={claim} onReplayContext={videoUrl ? () => replayContext(row.t0, row.t1) : null} />)}
-                      {lineDone && rowClaims.length === 0 && row.text && phase === "running" && (
+                      {lineDone && rowClaims.length === 0 && row.text && lineWaitLabel(row.index) && (
+                        <div className="text-xs" style={{ color: C.inkFaint }}>{lineWaitLabel(row.index)}</div>
+                      )}
+                      {lineDone && rowClaims.length === 0 && row.text && phase === "running" && !lineWaitLabel(row.index) && (
                         <div className="text-xs flex items-center gap-1.5" style={{ color: C.inkFaint }}>
                           <Loader2 className="w-3 h-3 animate-spin" /> checking the closest evidence match…
                         </div>
