@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
-  ArrowLeft, CheckCircle2, XCircle, HelpCircle, AlertTriangle, ChevronDown,
+  ArrowLeft, ArrowRight, CheckCircle2, XCircle, HelpCircle, AlertTriangle, ChevronDown,
   Loader2, Square, Upload, Radio, Ear, ShieldCheck, Sparkles, Activity,
   Search, X, Download, BookmarkPlus, Trash2, Printer, Repeat2, FileText,
+  Languages, Database, AudioLines,
 } from "lucide-react";
 import ThemeToggle from "./ThemeToggle.jsx";
 import PresentationToggle from "./PresentationToggle.jsx";
@@ -132,7 +133,7 @@ function WaveBars({ active }) {
   );
 }
 
-export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
+export default function LiveFactCheck({ onBack, onReviewLanguage, CursorPixelGrid }) {
   const [file, setFile] = useState(null);
   const [videoUrl, setVideoUrl] = useState(null);
   const [phase, setPhase] = useState("idle");
@@ -455,6 +456,7 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
   }, [claims, rows]);
   const hearingCount = Object.keys(pending).length + Object.keys(lines).length;
   const transcriptCount = Object.keys(lines).length;
+  const transcriptForLanguageReview = rows.filter((row) => row.ready && row.text).map((row) => String(row.text).trim()).filter(Boolean).join("\n").slice(0, 3000);
   const claimUtterances = Object.keys(claims).length;
   const langBadge = detectedLanguage || (language === "auto" ? null : language);
 
@@ -564,8 +566,8 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
   const live = phase === "uploading" || phase === "running";
 
   return (
-    <div className="fl-page-enter relative min-h-screen overflow-x-clip px-4 sm:px-8 py-6" style={{ backgroundColor: C.paper, fontFamily: BODY }}>
-      {CursorPixelGrid && <CursorPixelGrid />}
+    <div className="fl-page-enter fl-live-page relative min-h-screen overflow-x-clip px-4 sm:px-8 py-6" style={{ backgroundColor: C.paper, fontFamily: BODY }}>
+      {CursorPixelGrid && <CursorPixelGrid palette="warm" clipSelector=".fl-video-chapters" />}
       <div className="fl-backdrop" aria-hidden="true" />
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         <div className="fl-orb fl-orb-a" />
@@ -575,14 +577,13 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
       <div className="relative w-full max-w-none px-1 sm:px-3 xl:px-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4 fl-fade-up">
           <div className="fl-video-title">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-bold mb-2" style={{ backgroundColor: C.brandSoft, color: C.brandInk, fontFamily: MONO }}>
-              <Activity className="w-3 h-3" />
-              Simultaneous speech + verification
+            <div className="fl-video-title-kicker inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-bold mb-2" style={{ backgroundColor: C.brandSoft, color: C.brandInk, fontFamily: MONO }}>
+              <Activity className="w-3 h-3" /> YOUR QUESTION, PLAYING OUT LOUD
             </div>
             <h1 style={{ color: C.ink, fontFamily: DISPLAY, fontWeight: 750, letterSpacing: "-0.03em", lineHeight: 1.05, fontSize: "clamp(1.7rem, 3.4vw, 2.4rem)" }}>
-              The video evidence room
+              Hear the claim. Check the context.
             </h1>
-            <p className="fl-video-title-sub">Speech becomes a transcript. Claims become evidence trails.</p>
+            <p className="fl-video-title-sub">Bring the clip that made you pause. Follow its words, factual claims, and evidence, moment by moment.</p>
           </div>
           <div className="flex items-center gap-2.5">
             <PresentationToggle />
@@ -593,10 +594,20 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
           </div>
         </div>
 
-        <p className="text-sm mb-5 max-w-3xl fl-fade-up" style={{ color: C.inkSoft, animationDelay: "0.06s" }}>
-          Upload English or Urdu speech. The whole video is transcribed and fact checked in the backend, then every sentence and
-          its verdict appears beside the player. This stands in for a live stream, where the same pipeline runs while the speaker talks.
+        <div className="fl-investigation-chapters fl-video-chapters" aria-label="Video review progress">
+          <span className={phase !== "idle" ? "is-complete" : "is-current"}><b>01</b> ADD A VIDEO</span><i className={phase !== "idle" ? "is-complete" : ""} />
+          <span className={phase === "uploading" || phase === "running" ? "is-current" : phase === "done" ? "is-complete" : ""}><b>02</b> HEAR WORDS + CLAIMS</span><i className={phase === "done" ? "is-complete" : ""} />
+          <span className={phase === "done" ? "is-complete" : phase === "running" ? "is-current" : ""}><b>03</b> CHECK FACTS + CONTEXT</span>
+        </div>
+        <p className="fl-video-promise fl-fade-up" style={{ animationDelay: "0.06s" }}>
+          FactLens checks spoken claims against sources. Finished transcripts can also be sent to the separate hate speech review.
         </p>
+
+        <div className="fl-video-lens-paths" aria-label="Two separate review paths">
+          <div><span className="fl-video-path-icon is-fact"><Database /></span><span><b>FACT CHECK</b><small>What do reliable sources say?</small></span></div>
+          <i aria-hidden="true" />
+          <div><span className="fl-video-path-icon is-language"><Languages /></span><span><b>HATE SPEECH REVIEW</b><small>Who could these words target?</small></span></div>
+        </div>
 
         {mode === "stream" && (
           <div className="mb-5 fl-fade-up" style={{ animationDelay: "0.1s" }}>
@@ -631,6 +642,14 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
                 );
               })}
             </div>
+          </section>
+        )}
+
+        {phase === "done" && transcriptForLanguageReview && (
+          <section className="fl-video-language-handoff" aria-label="Continue to hate speech review">
+            <span className="fl-video-handoff-icon"><Languages /></span>
+            <div><span>NEXT LENS · SEPARATE REVIEW</span><h2>Was a phrase harmful, not just inaccurate?</h2><p>Send the transcript to FactLens language review to inspect potentially harmful wording and its context.</p></div>
+            <button type="button" onClick={() => onReviewLanguage?.(transcriptForLanguageReview)}><span>Review language</span><ArrowRight /></button>
           </section>
         )}
 
@@ -712,11 +731,13 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
                   )}
                 </div>
               ) : (
-                  <label className="fl-video-drop flex flex-col items-center justify-center gap-3 py-24 text-sm cursor-pointer group" style={{ color: C.inkFaint }}>
-                   <div className="w-14 h-14 rounded-2xl flex items-center justify-center fl-bob" style={{ backgroundColor: C.brandSoft, border: `1px solid color-mix(in srgb, ${C.brand} 45%, transparent)` }}>
-                    <Upload className="w-6 h-6 group-hover:scale-110 transition-transform" style={{ color: C.brand }} />
-                  </div>
-                  Drop or choose a video (English or Urdu speech)
+                <label className="fl-video-drop fl-video-drop-story flex flex-col items-center justify-center text-sm cursor-pointer group" style={{ color: C.inkFaint }}>
+                  <span className="fl-video-drop-orbit" aria-hidden="true"><i /><i /><b><Upload /></b></span>
+                  <span className="fl-video-drop-kicker">START WITH THE MOMENT</span>
+                  <strong>A clip made you pause?</strong>
+                  <span className="fl-video-drop-copy">Bring it in. Follow what was said, then see which claims have evidence.</span>
+                  <span className="fl-video-drop-action"><Upload /> Choose a video <small>or drop it anywhere in this field</small></span>
+                  <span className="fl-video-wave" aria-hidden="true">{Array.from({ length: 27 }, (_, index) => <i key={index} style={{ "--wave-index": index, height: `${4 + (index % 6) * 2}px` }} />)}</span>
                   <input type="file" accept="video/*,audio/*" className="hidden" onChange={pick} />
                 </label>
               )}
@@ -734,10 +755,10 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-2.5 p-3" style={{ borderTop: `1px solid ${C.line}` }}>
-                <label className="fl-btn cursor-pointer px-3 py-1.5 text-sm font-semibold">
-                  {file ? "Change video" : "Choose video"}
+                {file && <label className="fl-btn cursor-pointer px-3 py-1.5 text-sm font-semibold">
+                  Change video
                   <input type="file" accept="video/*,audio/*" className="hidden" onChange={pick} disabled={live} />
-                </label>
+                </label>}
                 <select
                   className="fl-select"
                   value={language}
@@ -877,9 +898,12 @@ export default function LiveFactCheck({ onBack, CursorPixelGrid }) {
                     : rows.length > 0
                     ? "The video is playing. This line appears when the speaker reaches it."
                     : (
-                      <div className="space-y-2">
-                        <Sparkles className="w-5 h-5 mx-auto fl-bob" style={{ color: C.brand }} />
-                        <div>Lines are written here as the video plays.</div>
+                      <div className="fl-video-empty-state">
+                        <span className="fl-video-empty-signal"><AudioLines /></span>
+                        <span className="fl-video-empty-kicker">THE WORDS WILL APPEAR HERE</span>
+                        <h2>Your question starts in the audio.</h2>
+                        <p>When playback begins, speech becomes timed transcript lines. Checkable claims then receive their own evidence trail.</p>
+                        <div className="fl-video-empty-flow"><span><b>01</b> HEAR</span><i /><span><b>02</b> TRANSCRIBE</span><i /><span><b>03</b> VERIFY</span></div>
                       </div>
                     )}
                 </div>

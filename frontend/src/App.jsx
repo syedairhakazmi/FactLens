@@ -1027,7 +1027,6 @@ function MegaMenuNav({ onAction, onOpenCases, caseCount }) {
             <div
               className="fl-mega-feature p-5 rounded-2xl flex flex-col justify-between relative overflow-hidden"
               style={{
-                background: "linear-gradient(145deg, rgba(88, 129, 87, 0.24), rgba(132, 169, 140, 0.1))",
                 border: `1px solid ${C.lineStrong}`,
               }}
             >
@@ -1545,13 +1544,16 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
         }
 
         const isUrdu = audioLang === "ur-PK";
-        const targetLang = isUrdu ? "ur" : "en";
-        const filename = isUrdu ? "live_mic_urdu.wav" : "live_mic_english.wav";
+        const isMixed = audioLang === "mixed";
+        const targetLang = isUrdu ? "ur" : isMixed ? "auto" : "en";
+        const filename = isUrdu ? "live_mic_urdu.wav" : isMixed ? "live_mic_mixed.wav" : "live_mic_english.wav";
 
         setAudioStatus(
           isUrdu
             ? "Transcribing Urdu recording via Faster Whisper..."
-            : "Transcribing English recording via Faster Whisper..."
+            : isMixed
+              ? "Detecting English and Urdu in your recording via Faster Whisper..."
+              : "Transcribing English recording via Faster Whisper..."
         );
 
         const reader = new FileReader();
@@ -1581,7 +1583,9 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
                 setAudioStatus(
                   isUrdu
                     ? "Urdu speech transcribed cleanly via Faster Whisper!"
-                    : "English speech transcribed cleanly via Faster Whisper!"
+                    : isMixed
+                      ? "Mixed English and Urdu speech transcribed via Faster Whisper!"
+                      : "English speech transcribed cleanly via Faster Whisper!"
                 );
               } else {
                 setAudioStatus("Whisper detected low volume or silence in the recording.");
@@ -1608,7 +1612,9 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
       setAudioStatus(
         audioLang === "ur-PK"
           ? "مائیک فعال ہے... براہ کرم بولیں (مکمل ہونے پر Stop دبائیں)"
-          : "Microphone Active: Speak clearly, then click Stop Mic when finished"
+          : audioLang === "mixed"
+            ? "Microphone active: Speak in English and Urdu, then click Stop Mic"
+            : "Microphone Active: Speak clearly, then click Stop Mic when finished"
       );
     } catch (err) {
       setAudioBusy(false);
@@ -1826,6 +1832,7 @@ function InputScreen({ text, setText, onAnalyze, shakeKey, onOpenLive, mode, set
               >
                 <option value="en-US">English</option>
                 <option value="ur-PK">اردو (Urdu)</option>
+                <option value="mixed">English + Urdu (Mixed)</option>
               </select>
 
               <button
