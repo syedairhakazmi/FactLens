@@ -504,11 +504,11 @@ def _check_text_full (text, mode = "baseline"):
             "source": item.source,
             "reason": item.reason,
             "wikipedia_checked": bool (item.wikipedia_checked),
-            "online_checked": bool (item.online_checked),
-            "online_services": item.online_services,
-            "online_evidence": [entry.model_dump () for entry in item.online_evidence],
-            "online_errors": item.online_errors,
-            "online_elapsed_ms": item.online_elapsed_ms,
+            "online_checked": bool (getattr (item, "online_checked", False)),
+            "online_services": getattr (item, "online_services", None) or [],
+            "online_evidence": [entry.model_dump () for entry in (getattr (item, "online_evidence", None) or [])],
+            "online_errors": getattr (item, "online_errors", None) or [],
+            "online_elapsed_ms": getattr (item, "online_elapsed_ms", None) or 0,
             "online_verdict_changed": bool (item.reason and ("Verdict changed based on" in item.reason or "Provisional verdict changed" in item.reason)),
         })
     return {"translation": result.original_text_en, "language": result.language, "overall": result.fact_check.overall_verdict, "claims": claims}
@@ -940,7 +940,10 @@ class LiveSession:
         if owner:
             try:
 
-                entry ["result"] = check_text (text, context = context, urdu = urdu, topic = topic, enhanced = self.verification_mode == "enhanced")
+                check_options = {"context": context, "urdu": urdu, "topic": topic}
+                if self.verification_mode == "enhanced":
+                    check_options ["enhanced"] = True
+                entry ["result"] = check_text (text, **check_options)
 
             except Exception as exc:
                 entry ["error"] = exc
