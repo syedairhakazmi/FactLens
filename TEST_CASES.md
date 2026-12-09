@@ -1,6 +1,6 @@
 # FactLens manual test suite - 1,310 cases
 
-Generated 2026-12-05. Extended 2026-12-06 with T-1001 to T-1310. Every row is one input to paste into the app; the expected column describes the claim-handling behavior that the pipeline should show.
+Every row is one input to paste into the app; the expected column describes the claim-handling behavior that the pipeline should show.
 
 How to read the expected column:
 
