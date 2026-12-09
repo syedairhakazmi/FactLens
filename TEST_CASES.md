@@ -9,7 +9,7 @@ How to read the expected column:
 - **Roman Urdu** is not detected by script, so it takes the English path today. Those rows are marked as a known gap.
 - **Duplicate rows** rely on the fact key: articles and copulas (is/are/was/were/be/been) are ignored, so a tense-only repeat mirrors the first verdict.
 - **Tense rows** explain a past-tense claim against present evidence with a TENSE SIGNAL note. The note never changes the verdict. Detection uses is/are/am vs was/were only.
-- **Probe rows** are robustness observations rather than strict pass/fail checks.
+- **Probe rows** are robustness observations rather than strict pass/fail .
 
 - **Opinion as fact rows** wrap a subjective claim in fact words ("it is a fact", "objectively", "everyone knows"). The expected result is still Opinion (skipped).
 
